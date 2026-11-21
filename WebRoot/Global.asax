@@ -18,6 +18,11 @@
         RewriteExtensionlessAspxUrl();
     }
 
+    protected void Application_PostAuthenticateRequest(object sender, EventArgs e)
+    {
+        LocalTestUser.Authenticate(Context);
+    }
+
     private static void RegisterExtensionlessRoutes(RouteCollection routes)
     {
         string appRoot = HttpRuntime.AppDomainAppPath;

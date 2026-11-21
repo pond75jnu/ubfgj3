@@ -8,6 +8,8 @@ public partial class _Default : System.Web.UI.Page
 {
     protected void Page_Load(object sender, EventArgs e)
     {
+        LocalTestUser.RegisterAlert(this);
+
         if (!Page.IsPostBack)
         {
             //수양회 정보 로딩.....
