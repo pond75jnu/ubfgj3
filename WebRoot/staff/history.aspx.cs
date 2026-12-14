@@ -12,7 +12,7 @@ public partial class staff_history : Page
 
     protected override void OnInit(EventArgs e)
     {
-        ViewStateUserKey = Session.SessionID;
+        ViewStateUserKey = User.Identity.Name;
         base.OnInit(e);
         string role = (UserInfo.UserRole ?? String.Empty).ToLowerInvariant();
         if (role != "admin" && role != "manager")
