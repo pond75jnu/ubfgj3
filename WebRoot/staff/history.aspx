@@ -22,9 +22,13 @@
                 </div>
                 <asp:Label ID="lblMessage" runat="server" CssClass="history-message" role="status" aria-live="polite" />
                 <div class="mt-6">
-                    <p class="mb-3 text-sm font-semibold text-[#333333]">
-                        목록 (최근 수양회순) · <asp:Literal ID="litCount" runat="server" Mode="Encode" />
-                    </p>
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-sm font-semibold text-[#333333]">
+                            목록 (최근 수양회순) · <asp:Literal ID="litCount" runat="server" Mode="Encode" />
+                        </p>
+                        <asp:Button ID="btnExport" runat="server" Text="엑셀 다운로드" CssClass="site-button site-button-secondary"
+                            CausesValidation="false" OnClick="ExportExcel" />
+                    </div>
                     <p class="history-scroll-hint">표가 화면보다 넓으면 좌우로 밀어 확인하세요.</p>
                     <div class="overflow-x-auto rounded-[18px] border border-hairline bg-white history-table-scroll" tabindex="0" role="region" aria-label="역대 실무자 목록">
                         <asp:GridView ID="gvList" runat="server" DataKeyNames="seq" AllowPaging="true" PageSize="15"

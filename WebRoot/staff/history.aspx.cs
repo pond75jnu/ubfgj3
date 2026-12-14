@@ -73,12 +73,18 @@ public partial class staff_history : Page
         return ddlYear.SelectedValue == "" || row["retreat_year"].ToString() == ddlYear.SelectedValue;
     }
 
-    private void BindList()
+    private DataTable GetFilteredRecords()
     {
         DataTable filtered = Records.Clone();
         foreach (DataRow row in Records.Rows)
             if (MatchesYear(row) && (ddlRetreat.SelectedValue == "" || row["seq"].ToString() == ddlRetreat.SelectedValue))
                 filtered.ImportRow(row);
+        return filtered;
+    }
+
+    private void BindList()
+    {
+        DataTable filtered = GetFilteredRecords();
         int lastPage = Math.Max(0, (filtered.Rows.Count - 1) / gvList.PageSize);
         gvList.PageIndex = Math.Min(gvList.PageIndex, lastPage);
         TotalCount = filtered.Rows.Count;
@@ -87,6 +93,32 @@ public partial class staff_history : Page
         litCount.Text = "총 " + filtered.Rows.Count + "건 · 페이지당 15개";
         if (filtered.Rows.Count > 0)
             litCount.Text += " · " + (gvList.PageIndex + 1) + " / " + gvList.PageCount + " 페이지";
+    }
+
+    protected void ExportExcel(object sender, EventArgs e)
+    {
+        try
+        {
+            DataTable filtered = GetFilteredRecords();
+            DataTable sheet = new DataTable();
+            sheet.Columns.Add("연번", typeof(int));
+            sheet.Columns.Add("연도");
+            sheet.Columns.Add("수양회");
+            sheet.Columns.Add("기간");
+            sheet.Columns.Add("실무자");
+            sheet.Columns.Add("실무통장");
+
+            foreach (DataRow row in filtered.Rows)
+            {
+                sheet.Rows.Add(filtered.Rows.Count - sheet.Rows.Count, row["retreat_year"], row["retreat_name"],
+                    row["start_date"] + " ~ " + row["end_date"], Display(row["staff_names"]), Display(row["bank_info"]));
+            }
+
+            string fileName = "역대_실무자_" + DateTime.Now.ToString("yyyyMMdd") + ".xlsx";
+            XlsxExportHelper.WriteDataTableToResponse(Response, sheet, fileName, "역대 실무자", true, true);
+        }
+        catch (System.Threading.ThreadAbortException) { throw; }
+        catch (Exception ex) { ReportError(ex); }
     }
 
     protected void YearChanged(object sender, EventArgs e)
