@@ -48,7 +48,7 @@
       rows.map((x) => [
         x.seq,
         (x.is_active ? "[사용] " : "") +
-          label(x) +
+          missionName(x) +
           " · " +
           x.start_date +
           " ~ " +
@@ -484,7 +484,7 @@
             btn("edit", "수정", x.seq),
           ]
         : [
-            i + 1,
+            i + (income ? 2 : 1),
             esc(x.item_nm),
             esc(x.payment_item),
             won(x.payment),
@@ -496,7 +496,7 @@
     );
     if (income)
       lines.unshift([
-        "—",
+        1,
         feeLabel(),
         '<a href="/uganda/registration">등록비 전체</a>',
         won(fees),
