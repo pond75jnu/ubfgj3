@@ -24,8 +24,7 @@ public class UgandaApi : IHttpHandler, IRequiresSessionState
     public static bool Allowed()
     {
         try {
-            string role = UserInfo.UserRole.ToLowerInvariant();
-            if (role != "admin" && role != "manager") return false;
+            if (!UserInfo.IsAdminOrManager(UserInfo.UserRole)) return false;
             DataTable rows = EfStoredProcedure.ExecuteDataSet("dbo.SP_uganda_read",new SqlParameter("@kind","access")).Tables[0];
             if(rows.Rows.Count != 6) return false;
             Dictionary<string,DataRow> paths = new Dictionary<string,DataRow>();

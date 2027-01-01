@@ -2,8 +2,8 @@
   "use strict";
   const root = document.querySelector("#uganda"),
     sw = document.querySelector("#ugSwitch");
-  if (!root && !sw) return;
-  const kind = root?.dataset.kind,
+  if (!root) return;
+  const kind = root.dataset.kind,
     body = document.querySelector("#ugBody");
   const esc = (v) =>
     String(v ?? "").replace(
@@ -37,12 +37,6 @@
     pending,
     tab = location.hash === "#money",
     cancelled = false;
-  const workflow = {
-    registration: "등록관리",
-    income: "수입관리",
-    expenses: "지출관리",
-    status: "전체현황",
-  };
   const options = (rows, value) =>
     rows
       .map(
@@ -71,7 +65,8 @@
     );
   const btn = (action, t, id = "", style = "") =>
     '<button type="button" class="site-button ' +
-    style +
+    (style ||
+      (action === "delete" ? "site-button-danger" : "site-button-secondary")) +
     '" data-action="' +
     action +
     '" data-id="' +
@@ -80,7 +75,7 @@
     t +
     "</button>";
   const table = (head, rows) =>
-    '<div class="ug-scroll"><table><thead><tr>' +
+    '<div class="ug-scroll overflow-x-auto border border-hairline bg-white"><table><thead><tr>' +
     head.map((h) => "<th>" + h + "</th>").join("") +
     "</tr></thead><tbody>" +
     rows
@@ -89,6 +84,11 @@
           "<tr>" + row.map((c) => "<td>" + c + "</td>").join("") + "</tr>",
       )
       .join("") +
+    (rows.length || (kind === "registration" && !cancelled)
+      ? ""
+      : '<tr><td class="ug-empty" colspan="' +
+        head.length +
+        '">등록된 자료가 없습니다.</td></tr>') +
     "</tbody></table></div>";
   const fileLink = (x) =>
     x.filename
@@ -96,7 +96,7 @@
         api(kind, kind === "mission" ? x.seq : m) +
         "&id=" +
         x.seq +
-        '">증빙 · ' +
+        '">' +
         esc(x.filename) +
         "</a>"
       : "—";
@@ -155,10 +155,6 @@
         headers: { "X-Uganda": d.token },
       });
       pending = null;
-      if (!root) {
-        alert("힐링미션을 전환했습니다.");
-        return true;
-      }
       dirty = false;
       if (p.op === "addItem" || p.op === "toggle") {
         data = await request(api(kind, m));
@@ -216,7 +212,11 @@
           );
           if (
             !canLeave() ||
-            !confirm("모든 사용자의 기본 차수를 " + label(x) + "로 전환할까요?")
+            !confirm(
+              "모든 사용자의 힐링미션 기본 차수를 " +
+                label(x) +
+                "로 전환할까요?",
+            )
           )
             return;
           if (await save("mission", x.seq, d, { op: "switch", v: x.v }))
@@ -226,7 +226,6 @@
         alert(e.message);
       }
     };
-  if (!root) return;
   const gender = { M: "남자", F: "여자" },
     member = { 1: "목자", 2: "목동", 3: "양" },
     student = { G: "학사", S: "학생" },
@@ -250,7 +249,22 @@
     '" ' +
     (type === "number" ? 'min="1" step="1"' : "") +
     ">";
-  const field = (t, html) => "<label>" + t + html + "</label>";
+  function field(title, control, help = "") {
+    const mandatory = title.endsWith(" *");
+    const id = "ug-" + control.match(/name="([^"]+)"/)[1];
+    return (
+      '<div class="grid"><div><label for="' +
+      id +
+      '">' +
+      title.replace(" *", "") +
+      "</label>" +
+      (mandatory ? '<span class="site-required-mark">필수</span>' : "") +
+      "</div><div>" +
+      control.replace('name="', 'id="' + id + '" name="') +
+      (help ? '<p class="site-form-help">' + help + "</p>" : "") +
+      "</div></div>"
+    );
+  }
   const amount = (key, v) =>
     input(key, v, 23).replace("<input", '<input inputmode="numeric"');
   const money = (v) => {
@@ -274,33 +288,23 @@
     live = people.filter((x) => x.reg_state === "A");
     fees = BigInt(data.totals.fees);
     body.innerHTML =
-      '<div class="ug-tools">' +
       (kind !== "mission" && m
-        ? '<select aria-label="힐링미션 차수" class="ui-select" id="ugSelect">' +
+        ? '<div class="site-admin-filterbar"><select aria-label="힐링미션 차수" class="ui-select" id="ugSelect">' +
           missions(data, m) +
-          "</select>"
-        : "") +
-      '</div><div id="ugWork"></div>';
+          "</select></div>"
+        : "") + '<div id="ugWork"></div>';
     working = body.querySelector("#ugWork");
     if (kind !== "mission" && m) {
-      const links = Object.entries(workflow)
-        .map(
-          ([path, title]) =>
-            "<a " +
-            (kind === path ? 'aria-current="page"' : "") +
-            ' href="/uganda/' +
-            path +
-            "?missionId=" +
-            m +
-            '">' +
-            title +
-            "</a>",
+      for (const link of document.querySelectorAll(
+        ".site-sidebar a.site-side-link",
+      )) {
+        if (
+          /^\/uganda\/(registration|income|expenses|status)$/i.test(
+            link.pathname,
+          )
         )
-        .join("");
-      working.insertAdjacentHTML(
-        "beforebegin",
-        '<nav aria-label="우간다실무" class="ug-tabs">' + links + "</nav>",
-      );
+          link.search = "?missionId=" + m;
+      }
     }
     if (kind !== "mission" && !m) {
       working.innerHTML =
@@ -329,11 +333,18 @@
   }
   function summary(pairs) {
     return (
-      '<div class="ug-summary">' +
+      '<div class="site-regist-summary"><div class="site-regist-summary-content">' +
       pairs
-        .map(([name, v]) => "<div>" + name + "<b>" + v + "</b></div>")
+        .map(
+          ([name, v]) =>
+            '<div class="site-regist-summary-main"><span class="site-regist-summary-label">' +
+            name +
+            '</span><b class="site-regist-summary-amount">' +
+            v +
+            "</b></div>",
+        )
         .join("") +
-      "</div>"
+      "</div></div>"
     );
   }
   function list() {
@@ -341,26 +352,23 @@
       income = kind === "income",
       name = income ? "수입" : "지출";
     const rows = mission ? data.missions : data.payments;
-    let html = mission
-      ? ""
-      : summary([
-          [
-            name + " 합계",
-            won(income ? data.totals.income : data.totals.spent),
-          ],
-        ]);
-    html +=
-      '<div class="ug-tools">' +
-      btn(
-        "new",
-        mission ? "차수 등록" : name + " 등록",
-        "",
-        "site-button-primary",
-      ) +
+    const heading =
+      '<div class="ug-list-heading"><span>목록</span>' +
+      (mission
+        ? ""
+        : "<strong>" +
+          name +
+          " 합계 " +
+          won(income ? data.totals.income : data.totals.spent) +
+          "</strong>") +
+      "</div>";
+    let actions =
+      '<div class="site-admin-actions">' +
+      btn("new", "신규", "", "site-button-primary") +
       (mission ? "" : btn("item", "새 항목 추가")) +
-      '</div><div id="ugForm"></div>';
+      "</div>";
     if (!mission)
-      html +=
+      actions +=
         "<details><summary>분류 사용 설정</summary>" +
         data.items
           .map((x) =>
@@ -381,7 +389,7 @@
             x.start_date + " ~ " + x.end_date,
             x.is_active ? "사용" : "미사용",
             fileLink(x),
-            btn("edit", "상세", x.seq),
+            btn("edit", "수정", x.seq),
           ]
         : [
             i + 1,
@@ -406,7 +414,7 @@
         "",
       ]);
     working.innerHTML =
-      html +
+      heading +
       table(
         mission
           ? ["연번", "차수 · 미션명", "장소", "기간", "사용", "첨부", "관리"]
@@ -422,22 +430,34 @@
             ],
         lines,
       ) +
-      (lines.length ? "" : "<p>등록된 자료가 없습니다.</p>");
-    form = working.querySelector("#ugForm");
+      actions;
   }
   function edit(x) {
     editing = x;
+    working.innerHTML =
+      '<div id="ugForm" class="site-entry-form-section"></div>';
+    form = working.firstElementChild;
     const mission = kind === "mission";
     const today = new Date(Date.now() + 32400000).toISOString().slice(0, 10);
-    let html = mission
+    const html = mission
       ? field("차수 *", input("mission_no", x.mission_no, 9, "number")) +
         field(
           "미션명 *",
           input("mission_name", x.mission_name ?? "우간다 힐링미션"),
         ) +
         field("장소 *", input("place", x.place, 200)) +
-        field("시작일 *", input("start_date", x.start_date, 10, "date")) +
-        field("종료일 *", input("end_date", x.end_date, 10, "date")) +
+        field(
+          "기간 *",
+          '<div class="site-date-range">' +
+            input("start_date", x.start_date, 10, "date")
+              .replace("ui-input", "ui-input site-date-input")
+              .replace("<input", '<input aria-label="시작일"') +
+            '<span class="site-date-separator">~</span>' +
+            input("end_date", x.end_date, 10, "date")
+              .replace("ui-input", "ui-input site-date-input")
+              .replace("<input", '<input aria-label="종료일"') +
+            "</div>",
+        ) +
         field(
           "소개",
           '<textarea class="ui-input" name="introduction">' +
@@ -445,9 +465,20 @@
             "</textarea>",
         ) +
         field("납부계좌", input("bank_info", x.bank_info, 300)) +
-        '<label><input type="checkbox" name="use" ' +
-        (x.is_active || !data.missions.length ? "checked disabled" : "") +
-        "> 현재 사용</label>"
+        field(
+          "사용여부",
+          '<select class="ui-select" name="use" ' +
+            (x.is_active || !data.missions.length ? "disabled" : "") +
+            ">" +
+            options(
+              [
+                [1, "사용"],
+                [0, "미사용"],
+              ],
+              x.is_active || !data.missions.length ? 1 : 0,
+            ) +
+            "</select>",
+        )
       : field(
           "항목 *",
           pick(
@@ -465,25 +496,38 @@
           input("payment_dt", x.payment_dt || today, 10, "date"),
         ) +
         field(
-          "비고 · 외화는 환산 근거 기록",
+          "비고",
           input("payment_item_desc", x.payment_item_desc, 1000),
+          "외화는 환산 근거를 기록해 주세요.",
         );
     form.innerHTML =
-      '<div class="ug-fields">' +
+      '<div class="site-entry-form-title">' +
+      (x.seq ? "수정" : "신규") +
+      '<span class="site-entry-form-subtitle">' +
+      (mission
+        ? "힐링미션 기본 정보"
+        : kind === "income"
+          ? "수입 정보"
+          : "지출 정보") +
+      '</span></div><div class="site-entry-form-card border">' +
       html +
       field(
-        "첨부 · PDF, JPG, PNG 10MB 이하",
-        '<input type="file" accept=".jpg,.jpeg,.png,.pdf">',
+        "첨부파일",
+        '<input name="attachment" type="file" accept=".jpg,.jpeg,.png,.pdf">' +
+          (x.filename
+            ? '<div class="ug-file">' +
+              fileLink(x) +
+              ' <label><input type="checkbox" name="remove"> 기존 첨부 삭제</label></div>'
+            : ""),
+        "PDF, JPG, PNG 파일만 첨부할 수 있습니다. (최대 10MB)",
       ) +
-      (x.filename
-        ? '<label><input type="checkbox" name="remove"> 기존 첨부 삭제</label>'
-        : "") +
-      '</div><div class="ug-tools">' +
+      '</div><div class="site-admin-actions">' +
+      btn("close", "목록", "", "site-button-list") +
       btn("submit", "저장", "", "site-button-primary") +
-      btn("close", "취소") +
       (x.seq ? btn("delete", "삭제") : "") +
       "</div>";
     form.querySelector("input,select").focus();
+    form.scrollIntoView({ block: "nearest" });
   }
   function submit(del) {
     const x = editing,
@@ -500,7 +544,7 @@
           throw Error("차수와 기간을 확인하세요.");
         p.bank_info = val(form, "bank_info");
         p.introduction = val(form, "introduction");
-        p.use = +form.querySelector("[name=use]").checked;
+        p.use = +val(form, "use");
         if (
           p.use &&
           !x.is_active &&
@@ -572,7 +616,7 @@
         ["취소 후 미반환", won(sum(c, "paid_amount"))],
         ["등록비 전체", won(fees)],
       ]) +
-      '<div class="ug-tools">' +
+      '<div class="site-admin-actions">' +
       btn("cancelled", cancelled ? "명단으로" : "취소 내역 " + c.length) +
       (cancelled
         ? ""
@@ -595,7 +639,7 @@
       return;
     }
     working.innerHTML +=
-      '<p>비고 외 필수 · 미납은 0원 · 한 사람당 한 가지 납부방법만 입력하세요.</p><b id="preview"></b>' +
+      '<p class="site-admin-help">비고 외 필수 · 미납은 0원 · 한 사람당 한 가지 납부방법만 입력하세요.</p><b id="preview"></b>' +
       table(
         [
           "이름",
@@ -725,10 +769,13 @@
     const t = data.totals,
       n = t.registered_count;
     working.innerHTML =
-      '<div class="ug-tools">' +
-      btn("people", "등록현황", "", tab ? "" : "site-button-primary") +
-      btn("money", "수입지출현황", "", tab ? "site-button-primary" : "") +
-      "</div>";
+      '<div class="site-tabs" role="group" aria-label="현황 선택">' +
+      '<button type="button" class="site-tab-link" data-action="people" aria-pressed="' +
+      !tab +
+      '">등록현황</button>' +
+      '<button type="button" class="site-tab-link" data-action="money" aria-pressed="' +
+      tab +
+      '">수입지출현황</button></div>';
     if (!tab) {
       working.innerHTML += summary([
         ["전체 등록", n + "명"],

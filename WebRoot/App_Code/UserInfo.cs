@@ -8,6 +8,12 @@ using System.Web.Security;
 /// </summary>
 public class UserInfo
 {
+    public static bool IsAdminOrManager(string role)
+    {
+        return string.Equals(role, "admin", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, "manager", StringComparison.OrdinalIgnoreCase);
+    }
+
     public UserInfo()
     {
         //
