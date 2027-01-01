@@ -1,0 +1,192 @@
+﻿#uganda {
+  max-width: 1440px;
+  margin: auto;
+  padding: 18px clamp(12px, 3vw, 44px) 60px;
+  color: #172b48;
+}
+#uganda h1 {
+  font-size: 24px;
+  font-weight: 700;
+  margin-bottom: 20px;
+}
+#uganda a {
+  color: #145bce;
+  text-decoration: underline;
+}
+#uganda .ug-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+}
+#uganda .ug-tools select {
+  width: min(100%, 450px);
+}
+#uganda .ug-tools strong {
+  color: #a94110;
+}
+#uganda .ug-summary,
+#uganda .ug-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+#uganda .ug-summary div,
+#uganda .ug-fields {
+  background: #eff5ff;
+  padding: 18px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+#uganda .ug-summary b {
+  display: block;
+  color: #104baf;
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+#uganda label {
+  display: block;
+  min-width: 0;
+  font-weight: 600;
+}
+#uganda input:not([type="checkbox"]),
+#uganda textarea,
+#uganda select {
+  width: 100%;
+  max-width: 100%;
+  background: white;
+  min-height: 40px;
+}
+#uganda .ug-scroll {
+  overflow-x: auto;
+  margin: 16px 0;
+  border: 1px solid #dce3ec;
+  border-radius: 10px;
+}
+#uganda table {
+  width: 100%;
+  background: white;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+#uganda th,
+#uganda td {
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid #edf0f5;
+  white-space: nowrap;
+}
+#uganda th {
+  background: #f4f7fb;
+  font-weight: 600;
+}
+#uganda td select {
+  min-width: 92px;
+}
+#uganda td input {
+  min-width: 110px;
+}
+#uganda td [name="pm"],
+#uganda td [name="p"] {
+  min-width: 133px;
+}
+#uganda td [name="memo"] {
+  min-width: 160px;
+}
+#uganda [data-op] {
+  background: #ffe7df;
+}
+#uganda button {
+  min-height: 40px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+#uganda button:not(.site-button-primary) {
+  background: white;
+  border: 1px solid #cdd9e9;
+  color: #15478b;
+}
+#uganda summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+@media (max-width: 640px) {
+  #uganda[data-kind="registration"] table:has(input) :is(thead) {
+    display: none;
+  }
+  #uganda[data-kind="registration"] table:has(input) :is(tbody, tr, td) {
+    display: block;
+  }
+  #uganda[data-kind="registration"] table:has(input) tr {
+    border-bottom: 5px solid #e5edf8;
+  }
+  #uganda[data-kind="registration"] table:has(input) td {
+    display: grid;
+    grid-template-columns: 70px minmax(0, 1fr);
+    align-items: center;
+  }
+  #uganda[data-kind="registration"] td:has([name="nm"]):before {
+    content: "이름";
+  }
+  #uganda td:has([name="g"]):before {
+    content: "성별";
+  }
+  #uganda td:has([name="mt"]):before {
+    content: "회원구분";
+  }
+  #uganda td:has([name="st"]):before {
+    content: "학생여부";
+  }
+  #uganda td:has([name="p"]):before {
+    content: "납부금액";
+  }
+  #uganda td:has([name="pm"]):before {
+    content: "납부방법";
+  }
+  #uganda td:has([name="memo"]):before {
+    content: "비고";
+  }
+  #uganda td:has([data-action="drop"]):before {
+    content: "관리";
+  }
+}
+#uganda .ug-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #dce3ec;
+  margin-bottom: 16px;
+}
+#uganda .ug-tabs a {
+  font-size: 14px;
+  padding: 10px 8px;
+  text-decoration: none;
+  color: #465976;
+}
+#uganda .ug-tabs a[aria-current] {
+  color: #144ca8;
+  border-bottom: 3px solid #145bce;
+  font-weight: 700;
+}
+#uganda td input,
+#uganda td select {
+  font-size: 15px;
+}
+#uganda td input[name="p"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#uganda .ug-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+#uganda .ug-fields label:has([type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+}
+#uganda .ug-fields input[type="file"] {
+  font-size: 13px;
+}

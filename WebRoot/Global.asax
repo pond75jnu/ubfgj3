@@ -1,4 +1,4 @@
-<%@ Application Language="C#" %>
+﻿<%@ Application Language="C#" %>
 <%@ Import Namespace="System" %>
 <%@ Import Namespace="System.IO" %>
 <%@ Import Namespace="System.Web" %>
@@ -12,6 +12,12 @@
 
     protected void Application_BeginRequest(object sender, EventArgs e)
     {
+        if (Request.Url.AbsolutePath.TrimEnd('/').Equals("/uganda-home", StringComparison.OrdinalIgnoreCase))
+        {
+            Response.Redirect("/uganda/registration", false);
+            CompleteRequest();
+            return;
+        }
         if (RedirectToCanonicalUrl())
             return;
 

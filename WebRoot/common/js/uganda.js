@@ -1,0 +1,942 @@
+﻿(() => {
+  "use strict";
+  const root = document.querySelector("#uganda"),
+    sw = document.querySelector("#ugSwitch");
+  if (!root && !sw) return;
+  const kind = root?.dataset.kind,
+    body = document.querySelector("#ugBody");
+  const esc = (v) =>
+    String(v ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const sum = (rows, key) => rows.reduce((a, x) => a + BigInt(x[key] || 0), 0n);
+  const won = (v) => BigInt(v).toLocaleString("ko-KR") + "원";
+  const label = (x) =>
+    "제" +
+    x.mission_no +
+    "차 " +
+    x.mission_name +
+    " (" +
+    x.start_date.slice(0, 4) +
+    ")";
+  const active = (d) => d.missions.find((x) => x.is_active);
+  const api = (k, m) => "/uganda/api.ashx?kind=" + k + "&m=" + m;
+  let data,
+    m,
+    selected,
+    busy = false,
+    dirty = false,
+    pending,
+    tab = location.hash === "#money",
+    cancelled = false;
+  const workflow = {
+    registration: "등록관리",
+    income: "수입관리",
+    expenses: "지출관리",
+    status: "전체현황",
+  };
+  const options = (rows, value) =>
+    rows
+      .map(
+        ([id, t]) =>
+          '<option value="' +
+          esc(id) +
+          '" ' +
+          (String(id) === String(value) ? "selected" : "") +
+          ">" +
+          esc(t) +
+          "</option>",
+      )
+      .join("");
+  const missions = (d, id) =>
+    options(
+      d.missions.map((x) => [
+        x.seq,
+        (x.is_active ? "[사용] " : "") +
+          label(x) +
+          " · " +
+          x.start_date +
+          " ~ " +
+          x.end_date,
+      ]),
+      id,
+    );
+  const btn = (action, t, id = "", style = "") =>
+    '<button type="button" class="site-button ' +
+    style +
+    '" data-action="' +
+    action +
+    '" data-id="' +
+    id +
+    '">' +
+    t +
+    "</button>";
+  const table = (head, rows) =>
+    '<div class="ug-scroll"><table><thead><tr>' +
+    head.map((h) => "<th>" + h + "</th>").join("") +
+    "</tr></thead><tbody>" +
+    rows
+      .map(
+        (row) =>
+          "<tr>" + row.map((c) => "<td>" + c + "</td>").join("") + "</tr>",
+      )
+      .join("") +
+    "</tbody></table></div>";
+  const fileLink = (x) =>
+    x.filename
+      ? '<a href="' +
+        api(kind, kind === "mission" ? x.seq : m) +
+        "&id=" +
+        x.seq +
+        '">증빙 · ' +
+        esc(x.filename) +
+        "</a>"
+      : "—";
+  const canLeave = () => !dirty || confirm("저장하지 않은 변경을 버릴까요?");
+  window.addEventListener("beforeunload", (e) => {
+    if (dirty) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+  async function request(url, opts) {
+    const r = await fetch(url, opts);
+    const j = await r.json();
+    if (!r.ok)
+      throw Error(j.error || "접근 권한 또는 로그인 상태를 확인하세요.");
+    return j;
+  }
+  async function save(k, id, d, p, file) {
+    if (busy) return;
+    const current = active(d);
+    p.active = current?.v || "";
+    if (p.reason?.length > 200 || p.rows?.some((r) => r.why?.length > 200))
+      return alert("사유는 200자 이하로 입력하세요.");
+    if (id && id !== current?.seq && p.op !== "switch") {
+      if (
+        !confirm(
+          label(d.missions.find((x) => x.seq === id)) +
+            " · 사용 중이 아닌 차수입니다. 변경할까요?",
+        )
+      )
+        return;
+      p.confirm = 1;
+    }
+    const str = JSON.stringify(p);
+    const key =
+      api(k, id) + str + (file?.name || "") + (file?.lastModified || "");
+    if (!pending || pending.key !== key)
+      pending = {
+        key,
+        id: crypto.randomUUID
+          ? crypto.randomUUID()
+          : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+              const n = crypto.getRandomValues(new Uint8Array(1))[0] % 16;
+              return (c === "x" ? n : (n & 3) | 8).toString(16);
+            }),
+      };
+    const f = new FormData();
+    f.append("request", pending.id);
+    f.append("data", str);
+    if (file) f.append("file", file);
+    busy = true;
+    try {
+      const result = await request(api(k, id), {
+        method: "POST",
+        body: f,
+        headers: { "X-Uganda": d.token },
+      });
+      pending = null;
+      if (!root) {
+        alert("힐링미션을 전환했습니다.");
+        return true;
+      }
+      dirty = false;
+      if (p.op === "addItem" || p.op === "toggle") {
+        data = await request(api(kind, m));
+        list();
+        if (p.op === "addItem")
+          edit({
+            cash_item_seq: data.items.find((r) => r.item_nm === p.item_nm)?.seq,
+          });
+        return true;
+      }
+      const url = new URL(location.href);
+      url.search = "";
+      if (result.m && kind !== "mission")
+        url.searchParams.set("missionId", result.m);
+      url.hash = tab ? "money" : "";
+      if (url.href === location.href) location.reload();
+      else location.assign(url);
+      return true;
+    } catch (e) {
+      alert(e.message + "\n응답이 불확실하면 같은 내용으로 다시 시도하세요.");
+    } finally {
+      busy = false;
+    }
+  }
+  if (sw)
+    sw.onclick = async () => {
+      try {
+        const d = await request(api("switch", 0)),
+          a = active(d);
+        if (!a) return alert("시스템에서 첫 힐링미션을 등록해 주세요.");
+        const dialog = document.createElement("dialog");
+        dialog.style.cssText =
+          "margin:auto;padding:24px;border-radius:16px;width:min(92%,460px);color:#172b48";
+        dialog.innerHTML =
+          '<h2 style="font-weight:bold">힐링미션 전환</h2><p>현재 ' +
+          esc(label(a)) +
+          '</p><select class="ui-select" style="width:100%;margin:20px 0">' +
+          missions(d, a.seq) +
+          '</select><div style="display:flex;justify-content:end;gap:8px">' +
+          btn("close", "취소") +
+          btn("switch", "전환", "", "site-button-primary") +
+          "</div>";
+        document.body.append(dialog);
+        dialog.onclose = () => {
+          dialog.remove();
+          sw.focus();
+        };
+        dialog.showModal();
+        dialog.onclick = async (e) => {
+          const action = e.target.dataset.action;
+          if (action === "close") dialog.close();
+          if (action !== "switch") return;
+          const x = d.missions.find(
+            (r) => r.seq == dialog.querySelector("select").value,
+          );
+          if (
+            !canLeave() ||
+            !confirm("모든 사용자의 기본 차수를 " + label(x) + "로 전환할까요?")
+          )
+            return;
+          if (await save("mission", x.seq, d, { op: "switch", v: x.v }))
+            dialog.close();
+        };
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+  if (!root) return;
+  const gender = { M: "남자", F: "여자" },
+    member = { 1: "목자", 2: "목동", 3: "양" },
+    student = { G: "학사", S: "학생" },
+    method = { 1: "계좌이체", 2: "현금납부" };
+  const pairs = (x) => Object.entries(x);
+  const pick = (key, value, list) =>
+    '<select class="ui-select" name="' +
+    key +
+    '">' +
+    options([["", "선택"], ...list], value ?? "") +
+    "</select>";
+  const input = (key, value = "", max = 100, type = "text") =>
+    '<input class="ui-input" name="' +
+    key +
+    '" type="' +
+    type +
+    '" maxlength="' +
+    max +
+    '" value="' +
+    esc(value) +
+    '" ' +
+    (type === "number" ? 'min="1" step="1"' : "") +
+    ">";
+  const field = (t, html) => "<label>" + t + html + "</label>";
+  const amount = (key, v) =>
+    input(key, v, 23).replace("<input", '<input inputmode="numeric"');
+  const money = (v) => {
+    if (
+      !/^(?:\d+|\d{1,3}(,\d{3})+)$/.test(v) ||
+      v.replaceAll(",", "").length > 18
+    )
+      throw Error("원 단위 숫자를 입력하세요.");
+    return String(BigInt(v.replaceAll(",", "")));
+  };
+  const val = (el, key) =>
+    el.querySelector('[name="' + key + '"]').value.trim();
+  const required = (el, key) => {
+    const v = val(el, key);
+    if (!v) throw Error("필수 항목을 입력해 주세요.");
+    return v;
+  };
+  let people, live, fees, form, editing, working;
+  function draw() {
+    people = data.people;
+    live = people.filter((x) => x.reg_state === "A");
+    fees = BigInt(data.totals.fees);
+    body.innerHTML =
+      '<div class="ug-tools">' +
+      (kind !== "mission" && m
+        ? '<select aria-label="힐링미션 차수" class="ui-select" id="ugSelect">' +
+          missions(data, m) +
+          "</select>"
+        : "") +
+      '</div><div id="ugWork"></div>';
+    working = body.querySelector("#ugWork");
+    if (kind !== "mission" && m) {
+      const links = Object.entries(workflow)
+        .map(
+          ([path, title]) =>
+            "<a " +
+            (kind === path ? 'aria-current="page"' : "") +
+            ' href="/uganda/' +
+            path +
+            "?missionId=" +
+            m +
+            '">' +
+            title +
+            "</a>",
+        )
+        .join("");
+      working.insertAdjacentHTML(
+        "beforebegin",
+        '<nav aria-label="우간다실무" class="ug-tabs">' + links + "</nav>",
+      );
+    }
+    if (kind !== "mission" && !m) {
+      working.innerHTML =
+        '<a href="/uganda/mission">첫 힐링미션을 등록하세요 →</a>';
+      return;
+    }
+    if (kind !== "mission") {
+      const sel = body.querySelector("#ugSelect");
+      sel.onchange = () => {
+        if (canLeave()) {
+          dirty = false;
+          location.assign("?missionId=" + sel.value + (tab ? "#money" : ""));
+        } else sel.value = m;
+      };
+      if (!selected.is_active)
+        sel.insertAdjacentHTML(
+          "afterend",
+          "<strong>이전 차수 편집 중 · 현재 사용 " +
+            esc(label(active(data))) +
+            "</strong>",
+        );
+    }
+    if (kind === "registration") registration();
+    else if (kind === "status") status();
+    else list();
+  }
+  function summary(pairs) {
+    return (
+      '<div class="ug-summary">' +
+      pairs
+        .map(([name, v]) => "<div>" + name + "<b>" + v + "</b></div>")
+        .join("") +
+      "</div>"
+    );
+  }
+  function list() {
+    const mission = kind === "mission",
+      income = kind === "income",
+      name = income ? "수입" : "지출";
+    const rows = mission ? data.missions : data.payments;
+    let html = mission
+      ? ""
+      : summary([
+          [
+            name + " 합계",
+            won(income ? data.totals.income : data.totals.spent),
+          ],
+        ]);
+    html +=
+      '<div class="ug-tools">' +
+      btn(
+        "new",
+        mission ? "차수 등록" : name + " 등록",
+        "",
+        "site-button-primary",
+      ) +
+      (mission ? "" : btn("item", "새 항목 추가")) +
+      '</div><div id="ugForm"></div>';
+    if (!mission && data.admin)
+      html +=
+        "<details><summary>분류 사용 설정</summary>" +
+        data.items
+          .map((x) =>
+            btn(
+              "toggle",
+              esc(x.item_nm) + (x.enabled ? " · 중지" : " · 재사용"),
+              x.seq,
+            ),
+          )
+          .join(" ") +
+        "</details>";
+    const lines = rows.map((x, i) =>
+      mission
+        ? [
+            i + 1,
+            esc(label(x)),
+            esc(x.place),
+            x.start_date + " ~ " + x.end_date,
+            x.is_active ? "사용" : "미사용",
+            fileLink(x),
+            btn("edit", "상세", x.seq),
+          ]
+        : [
+            i + 1,
+            esc(x.item_nm),
+            esc(x.payment_item),
+            won(x.payment),
+            x.payment_dt,
+            fileLink(x),
+            esc(x.payment_item_desc),
+            btn("edit", "수정", x.seq),
+          ],
+    );
+    if (income)
+      lines.unshift([
+        "—",
+        "등록비",
+        '<a href="/uganda/registration?missionId=' + m + '">등록비 전체</a>',
+        won(fees),
+        "—",
+        "—",
+        "자동 집계",
+        "",
+      ]);
+    working.innerHTML =
+      html +
+      table(
+        mission
+          ? ["연번", "차수 · 미션명", "장소", "기간", "사용", "첨부", "관리"]
+          : [
+              "연번",
+              name + "항목",
+              name + "내용",
+              "금액",
+              "일자",
+              "증빙",
+              "비고",
+              "관리",
+            ],
+        lines,
+      ) +
+      (lines.length ? "" : "<p>등록된 자료가 없습니다.</p>");
+    form = working.querySelector("#ugForm");
+  }
+  function edit(x) {
+    editing = x;
+    const mission = kind === "mission";
+    const today = new Date(Date.now() + 32400000).toISOString().slice(0, 10);
+    let html = mission
+      ? field("차수 *", input("mission_no", x.mission_no, 9, "number")) +
+        field(
+          "미션명 *",
+          input("mission_name", x.mission_name ?? "우간다 힐링미션"),
+        ) +
+        field("장소 *", input("place", x.place, 200)) +
+        field("시작일 *", input("start_date", x.start_date, 10, "date")) +
+        field("종료일 *", input("end_date", x.end_date, 10, "date")) +
+        field(
+          "소개",
+          '<textarea class="ui-input" name="introduction">' +
+            esc(x.introduction) +
+            "</textarea>",
+        ) +
+        field("납부계좌", input("bank_info", x.bank_info, 300)) +
+        '<label><input type="checkbox" name="use" ' +
+        (x.is_active || !data.missions.length ? "checked disabled" : "") +
+        "> 현재 사용</label>"
+      : field(
+          "항목 *",
+          pick(
+            "cash_item_seq",
+            x.cash_item_seq,
+            data.items
+              .filter((r) => r.enabled || x.cash_item_seq === r.seq)
+              .map((r) => [r.seq, r.item_nm]),
+          ),
+        ) +
+        field("내용 *", input("payment_item", x.payment_item, 200)) +
+        field("금액 *", amount("payment", x.payment)) +
+        field(
+          "일자 *",
+          input("payment_dt", x.payment_dt || today, 10, "date"),
+        ) +
+        field(
+          "비고 · 외화는 환산 근거 기록",
+          input("payment_item_desc", x.payment_item_desc, 1000),
+        );
+    form.innerHTML =
+      '<div class="ug-fields">' +
+      html +
+      field(
+        "첨부 · PDF, JPG, PNG 10MB 이하",
+        '<input type="file" accept=".jpg,.jpeg,.png,.pdf">',
+      ) +
+      (x.filename
+        ? '<label><input type="checkbox" name="remove"> 기존 첨부 삭제</label>'
+        : "") +
+      '</div><div class="ug-tools">' +
+      btn("submit", "저장", "", "site-button-primary") +
+      btn("close", "취소") +
+      (x.seq ? btn("delete", "삭제") : "") +
+      "</div>";
+    form.querySelector("input,select").focus();
+  }
+  function submit(del) {
+    const x = editing,
+      mission = kind === "mission",
+      p = { op: del ? "delete" : "save", v: x.v, seq: x.seq };
+    let f;
+    if (!del) {
+      for (const key of mission
+        ? ["mission_no", "mission_name", "place", "start_date", "end_date"]
+        : ["cash_item_seq", "payment_item", "payment", "payment_dt"])
+        p[key] = required(form, key);
+      if (mission) {
+        if (!/^[1-9]\d*$/.test(p.mission_no) || p.start_date > p.end_date)
+          throw Error("차수와 기간을 확인하세요.");
+        p.bank_info = val(form, "bank_info");
+        p.introduction = val(form, "introduction");
+        p.use = +form.querySelector("[name=use]").checked;
+        if (
+          p.use &&
+          !x.is_active &&
+          !confirm("모든 사용자의 기본 차수를 변경할까요?")
+        )
+          return;
+      } else {
+        p.payment = money(p.payment);
+        if (p.payment === "0") throw Error("양수만 가능합니다.");
+        p.payment_item_desc = val(form, "payment_item_desc");
+        if (
+          /등록비|환불/.test(p.payment_item) &&
+          !confirm(
+            "등록비와 환불은 등록관리에서 처리합니다. 별도 거래가 맞나요?",
+          )
+        )
+          return;
+      }
+      f = form.querySelector("[type=file]").files[0];
+      p.remove = Number(!!form.querySelector("[name=remove]:checked"));
+      if (f && (p.remove || f.size > 10485760 || !f.size))
+        throw Error("첨부파일과 삭제 선택을 확인하세요.");
+    }
+    if (!mission && (del || BigInt(p.payment) < BigInt(x.payment || 0))) {
+      p.reason = prompt("변경 사유")?.trim();
+      if (!p.reason) return;
+    }
+    if (
+      !confirm(
+        (mission
+          ? p.mission_name || x.mission_name
+          : label(selected) +
+            " · " +
+            (p.payment_item || x.payment_item) +
+            " " +
+            won(p.payment || x.payment)) +
+          (del ? " 삭제할까요?" : " 저장할까요?"),
+      )
+    )
+      return;
+    save(kind, mission ? x.seq || 0 : m, data, p, f);
+  }
+  function row(x = {}) {
+    return (
+      '<tr data-id="' +
+      (x.seq || 0) +
+      '">' +
+      [
+        input("nm", x.person_name, 50),
+        pick("g", x.gender, pairs(gender)),
+        pick("mt", x.member_type, pairs(member)),
+        pick("st", x.student_type, pairs(student)),
+        amount("p", x.paid_amount),
+        pick("pm", x.pay_method, pairs(method)),
+        input("memo", x.memo, 500),
+        btn("drop", x.seq ? "처리" : "제거"),
+      ]
+        .map((z) => "<td>" + z + "</td>")
+        .join("") +
+      "</tr>"
+    );
+  }
+  function registration() {
+    const c = people.filter((x) => x.reg_state === "C");
+    working.innerHTML =
+      summary([
+        ["유효 등록", live.length + "명"],
+        ["유효 납부", won(sum(live, "paid_amount"))],
+        ["취소 후 미반환", won(sum(c, "paid_amount"))],
+        ["등록비 전체", won(fees)],
+      ]) +
+      '<div class="ug-tools">' +
+      btn("cancelled", cancelled ? "명단으로" : "취소 내역 " + c.length) +
+      (cancelled
+        ? ""
+        : btn("append", "행 추가") +
+          btn("batch", "일괄 저장", "", "site-button-primary")) +
+      "</div>";
+    if (cancelled) {
+      working.innerHTML += table(
+        ["이름", "취소일", "잔액", "납부방법", "처리"],
+        c.map((x) => [
+          esc(x.person_name),
+          x.cancelled_at,
+          won(x.paid_amount),
+          method[x.pay_method] || "—",
+          btn("restore", "복원", x.seq) +
+            btn("refund", "환불", x.seq) +
+            btn("correct", "정정", x.seq),
+        ]),
+      );
+      return;
+    }
+    working.innerHTML +=
+      '<p>비고 외 필수 · 미납은 0원 · 한 사람당 한 가지 납부방법만 입력하세요.</p><b id="preview"></b>' +
+      table(
+        [
+          "이름",
+          "성별",
+          "회원구분",
+          "학생여부",
+          "납부금액",
+          "납부방법",
+          "비고",
+          "처리",
+        ],
+        [],
+      );
+    working.querySelector("tbody").innerHTML = live.map(row).join("");
+  }
+  function preview() {
+    const rows = [...working.querySelectorAll("tbody tr")].filter(
+      (r) => !r.dataset.op && val(r, "nm"),
+    );
+    let total = sum(
+      people.filter((x) => x.reg_state === "C"),
+      "paid_amount",
+    );
+    for (const r of working.querySelectorAll("tr[data-op=C]"))
+      total += BigInt(people.find((x) => x.seq == r.dataset.id).paid_amount);
+    for (const r of rows) {
+      try {
+        total += BigInt(money(val(r, "p")));
+      } catch {}
+    }
+    working.querySelector("#preview").textContent =
+      "저장 전 · " + rows.length + "명 · " + won(total);
+  }
+  function batch() {
+    const changes = [],
+      names = new Set();
+    let dup = false,
+      n = 0;
+    for (const r of working.querySelectorAll("tbody tr")) {
+      n++;
+      const x = live.find((x) => x.seq == r.dataset.id);
+      if (r.dataset.op) {
+        changes.push({
+          n,
+          o: r.dataset.op,
+          i: x.seq,
+          v: x.v,
+          why: r.dataset.why,
+        });
+        continue;
+      }
+      const v = (k) => val(r, k);
+      if (!x && !["nm", "g", "mt", "st", "p", "pm", "memo"].some(v)) continue;
+      try {
+        const p = money(v("p")),
+          nm = required(r, "nm"),
+          g = required(r, "g"),
+          mt = +required(r, "mt"),
+          st = required(r, "st"),
+          pm = p === "0" ? null : +required(r, "pm"),
+          memo = v("memo");
+        if (names.has(nm)) dup = true;
+        names.add(nm);
+        const z = {
+          n,
+          o: x ? "U" : "I",
+          i: x?.seq,
+          v: x?.v,
+          nm,
+          g,
+          mt,
+          st,
+          p,
+          pm,
+          memo,
+        };
+        if (x) {
+          const detailsChanged =
+            nm !== x.person_name ||
+            g !== x.gender ||
+            mt !== x.member_type ||
+            st !== x.student_type ||
+            memo !== (x.memo || "");
+          if (!detailsChanged && p === x.paid_amount && pm === x.pay_method)
+            continue;
+          if (
+            BigInt(p) < BigInt(x.paid_amount) ||
+            (x.pay_method && x.pay_method !== pm)
+          ) {
+            if (detailsChanged)
+              throw Error("개인정보 변경과 금액 정정은 따로 저장하세요.");
+            let refund = false;
+            if (BigInt(p) < BigInt(x.paid_amount)) {
+              const choice = prompt(
+                nm +
+                  " · 금액 감소 사유를 선택하세요. 1 실제 반환 완료 / 2 입력 오류 정정",
+              );
+              if (!["1", "2"].includes(choice)) return;
+              refund = choice === "1";
+            }
+            if (refund && pm && pm !== x.pay_method)
+              throw Error("환불 시 원래 방법을 유지하세요.");
+            z.o = refund ? "F" : "E";
+            if (refund) z.p = String(BigInt(x.paid_amount) - BigInt(p));
+            z.why = prompt(
+              (refund ? "환불" : "정정") +
+                " 사유 · " +
+                won(x.paid_amount) +
+                " → " +
+                won(p),
+            )?.trim();
+            if (!z.why) return;
+          }
+        }
+        changes.push(z);
+      } catch (e) {
+        r.scrollIntoView({ block: "center" });
+        throw Error(n + "행 " + e.message);
+      }
+    }
+    if (!changes.length) return alert("변경된 행이 없습니다.");
+    if (dup && !confirm("같은 이름이 있습니다. 동명이인인가요?")) return;
+    if (confirm(label(selected) + " · " + changes.length + "건 저장할까요?"))
+      save(kind, m, data, { op: "batch", rows: changes });
+  }
+  function status() {
+    const t = data.totals,
+      n = t.registered_count;
+    working.innerHTML =
+      '<div class="ug-tools">' +
+      btn("people", "등록현황", "", tab ? "" : "site-button-primary") +
+      btn("money", "수입지출현황", "", tab ? "site-button-primary" : "") +
+      "</div>";
+    if (!tab) {
+      working.innerHTML += summary([
+        ["전체 등록", n + "명"],
+        ["유효 납부", won(t.paid)],
+        ["취소 후 미반환", won(t.retained)],
+        ["등록비 전체", won(fees)],
+      ]);
+      for (const [title, labels, counts] of [
+        ["학생여부", student, [t.graduate, n - t.graduate]],
+        ["성별", gender, [t.male, n - t.male]],
+        ["회원구분", member, [t.shepherd, t.leader, n - t.shepherd - t.leader]],
+      ])
+        working.innerHTML += table(
+          [title, "인원"],
+          Object.values(labels).map((v, i) => [v, counts[i] + "명"]),
+        );
+      working.innerHTML += table(
+        ["납부방법", "금액"],
+        [
+          ["계좌이체", won(t.transfer)],
+          ["현금납부", won(fees - BigInt(t.transfer))],
+        ],
+      );
+    } else {
+      working.innerHTML += summary([
+        ["총수입", won(t.income)],
+        ["총지출", won(t.spent)],
+        ["잔액", won(t.balance)],
+      ]);
+      for (const type of [1, 2]) {
+        const rows = data.groups
+          .filter((g) => g.cash_type === type)
+          .map((g) => [esc(g.item_nm), won(g.total)]);
+        if (type === 1) rows.unshift(["등록비", won(fees)]);
+        rows.push(["합계", won(type === 1 ? t.income : t.spent)]);
+        working.innerHTML += table(
+          [type === 1 ? "수입항목" : "지출항목", "금액"],
+          rows,
+        );
+      }
+    }
+  }
+  body.oninput = (e) => {
+    if (e.target.id === "ugSelect") return;
+    dirty = true;
+    if (kind === "registration" && !cancelled) {
+      if (e.target.name === "p" && e.target.value === "0")
+        e.target.closest("tr").querySelector("[name=pm]").value = "";
+      preview();
+    }
+  };
+  body.addEventListener("focusout", (e) => {
+    if (["p", "payment"].includes(e.target.name) && e.target.value) {
+      try {
+        e.target.value = BigInt(money(e.target.value)).toLocaleString("ko-KR");
+      } catch {}
+    }
+  });
+  body.addEventListener("focusin", (e) => {
+    if (["p", "payment"].includes(e.target.name) && e.target.value) {
+      try {
+        e.target.value = money(e.target.value);
+      } catch {}
+    }
+  });
+  body.onkeydown = (e) => {
+    if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
+  };
+  body.onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b || busy) return;
+    const { action: a, id } = b.dataset;
+    try {
+      if (["money", "people"].includes(a)) {
+        tab = a === "money";
+        history.replaceState(
+          null,
+          "",
+          "?missionId=" + m + (tab ? "#money" : ""),
+        );
+        status();
+      }
+      if (
+        ["new", "edit", "close", "cancelled", "item", "toggle"].includes(a) &&
+        !canLeave()
+      )
+        return;
+      if (a === "new" || a === "edit") {
+        dirty = false;
+        edit(
+          id
+            ? (kind === "mission" ? data.missions : data.payments).find(
+                (x) => x.seq == id,
+              )
+            : {},
+        );
+      }
+      if (a === "close") {
+        dirty = false;
+        list();
+      }
+      if (a === "submit" || a === "delete") submit(a === "delete");
+      if (a === "item") {
+        const item_nm = prompt("새 분류명 (50자 이내)")
+          ?.trim()
+          .replace(/\s+/g, " ");
+        if (!item_nm || item_nm.length > 50) return;
+        const similar = data.items
+          .filter((r) => r.item_nm.includes(item_nm.slice(0, 2)))
+          .map((x) => x.item_nm);
+        if (
+          confirm(
+            "기존 유사 항목: " +
+              (similar.join(", ") || "없음") +
+              "\n" +
+              item_nm +
+              " 항목을 추가할까요?",
+          )
+        )
+          save(kind, m, data, { op: "addItem", item_nm });
+      }
+      if (a === "toggle" && confirm("모든 차수의 분류 사용 상태를 바꿀까요?"))
+        save(kind, m, data, {
+          op: "toggle",
+          seq: id,
+          v: data.items.find((x) => x.seq == id).v,
+        });
+      if (a === "append") {
+        const tbody = working.querySelector("tbody");
+        tbody.insertAdjacentHTML("beforeend", row());
+        tbody.lastElementChild.querySelector("input").focus();
+      }
+      if (a === "batch") batch();
+      if (a === "cancelled") {
+        dirty = false;
+        cancelled = !cancelled;
+        registration();
+      }
+      if (a === "drop") {
+        const r = b.closest("tr"),
+          x = live.find((x) => x.seq == r.dataset.id);
+        if (!x) r.remove();
+        else if (r.dataset.op) {
+          delete r.dataset.op;
+          b.textContent = "처리";
+          r.querySelectorAll("input,select").forEach(
+            (el) => (el.disabled = false),
+          );
+        } else {
+          const action =
+            x.paid_amount === "0" ? prompt("1 등록 취소 / 2 오입력 삭제") : "1";
+          if (!["1", "2"].includes(action)) return;
+          const del = action === "2";
+          const why = prompt(
+            x.person_name +
+              " · " +
+              (del
+                ? "오입력 삭제"
+                : "등록 취소 · " + won(x.paid_amount) + " 유지") +
+              " 사유",
+          )?.trim();
+          if (!why) return;
+          r.dataset.op = del ? "D" : "C";
+          r.dataset.why = why;
+          b.textContent = "되돌리기";
+          r.querySelectorAll("input,select").forEach(
+            (el) => (el.disabled = true),
+          );
+        }
+        dirty = true;
+        preview();
+      }
+      if (["restore", "refund", "correct"].includes(a)) {
+        const x = people.find((x) => x.seq == id),
+          o = { restore: "R", refund: "F", correct: "E" }[a];
+        const z = { n: 1, i: x.seq, v: x.v, o };
+        if (o !== "R") {
+          const value = prompt(o === "F" ? "실제 환불액" : "정정 후 잔액");
+          if (value === null) return;
+          z.p = money(value);
+          if (o === "E" && z.p !== "0") {
+            z.pm = +prompt("1 계좌이체 / 2 현금납부", x.pay_method || 1);
+            if (![1, 2].includes(z.pm)) return;
+          }
+        }
+        z.why = prompt(x.person_name + " " + b.textContent + " 사유")?.trim();
+        if (z.why && confirm("처리할까요?"))
+          save(kind, m, data, { op: "batch", rows: [z] });
+      }
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+  (async () => {
+    const raw = new URLSearchParams(location.search).get("missionId");
+    if (raw !== null && !/^[1-9]\d*$/.test(raw))
+      throw Error("잘못된 차수입니다.");
+    data = await request(api(kind, raw || 0));
+    selected = raw ? data.missions.find((r) => r.seq == raw) : active(data);
+    m = selected?.seq || 0;
+    if (m && kind !== "mission" && !raw)
+      history.replaceState(null, "", "?missionId=" + m + location.hash);
+    draw();
+  })().catch((e) => {
+    body.textContent = e.message + " ";
+    const link = document.createElement("a");
+    link.href = location.pathname;
+    link.textContent = "기본 차수 다시 조회";
+    body.append(link);
+  });
+})();

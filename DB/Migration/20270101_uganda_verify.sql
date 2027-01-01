@@ -1,0 +1,12 @@
+﻿SELECT (SELECT COUNT(*) FROM dbo.uganda_mission) missions,
+ (SELECT COUNT(*) FROM dbo.uganda_mission WHERE is_active=1) active_count,
+ (SELECT COUNT(*) FROM dbo.uganda_registration) registrations,
+ (SELECT COUNT(*) FROM dbo.uganda_payment) payments,
+ (SELECT COUNT(*) FROM dbo.uganda_cash_item) items,
+ (SELECT COUNT(*) FROM dbo.uganda_change_log) logs,
+ (SELECT COUNT(*) FROM dbo.uganda_write_request) requests,
+ (SELECT COUNT(*) FROM dbo.menu_master WHERE menu_path LIKE '/uganda%') menus;
+SELECT m.seq,m.mission_no,r.people,r.fees,p.income,p.spent,r.fees+p.income-p.spent balance
+FROM dbo.uganda_mission m
+CROSS APPLY (SELECT count(case when reg_state='A' then 1 end) people,coalesce(sum(paid_amount),0) fees FROM dbo.uganda_registration WHERE mission_seq=m.seq and reg_state<>'D') r
+CROSS APPLY (SELECT coalesce(sum(case when cash_type=1 then payment end),0) income,coalesce(sum(case when cash_type=2 then payment end),0) spent FROM dbo.uganda_payment WHERE mission_seq=m.seq) p;

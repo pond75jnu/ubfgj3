@@ -114,10 +114,13 @@ public partial class usercontrol_top_nav : System.Web.UI.UserControl
                 if (CanSwitchRetreat())
                     sb.Append("<button type='button' class='site-nav-action-link site-nav-switch-button' data-retreat-switch-open>수양회 전환</button>");
 
+                if (CanSwitchRetreat() && UgandaApi.Allowed())
+                    sb.Append("<button type='button' id='ugSwitch' class='site-nav-action-link site-nav-switch-button'>힐링미션 전환</button>");
+
                 sb.Append("<a href='/info/modify01' class='site-nav-action-link'>" + UserInfo.LoginUserKOR_NM + @"(" + UserInfo.RoleDesc(UserInfo.UserId(UserInfo.UserID)) + @")</a>");
                 sb.Append("<a href='/member/logout' class='site-nav-action-link site-nav-action-primary'>로그아웃</a>");
 
-                SetBelong();
+                if (!_path.StartsWith("/uganda/", StringComparison.OrdinalIgnoreCase)) SetBelong();
             }
 
             

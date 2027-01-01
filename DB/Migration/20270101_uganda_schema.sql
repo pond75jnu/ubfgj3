@@ -1,0 +1,14 @@
+﻿IF DB_NAME()<>'ubfgj3' THROW 51000,N'DB 확인',1;
+IF OBJECT_ID('dbo.uganda_mission') IS NULL
+BEGIN
+CREATE TABLE dbo.uganda_mission(seq int identity primary key,mission_no int unique not null check(mission_no>0),mission_name nvarchar(100) not null,place nvarchar(200) not null,start_date date not null,end_date date not null, introduction nvarchar(max),bank_info nvarchar(300),is_active bit not null default 0,filename nvarchar(255),attachment varbinary(max),rv rowversion,check(start_date<=end_date));
+CREATE UNIQUE INDEX UX_uganda_active on dbo.uganda_mission(is_active) where is_active=1;
+CREATE TABLE dbo.uganda_registration(seq int identity primary key,mission_seq int not null references dbo.uganda_mission,person_name nvarchar(50) not null,gender char(1) not null check(gender in ('M','F')),member_type int not null check(member_type between 1 and 3),student_type char(1) not null check(student_type in ('G','S')),paid_amount decimal(18,0) not null check(paid_amount>=0),pay_method int,memo nvarchar(500),reg_state char(1) not null default 'A' check(reg_state in ('A','C','D')),cancelled_at datetime2,rv rowversion,check((paid_amount=0 and pay_method is null) or (paid_amount>0 and pay_method is not null and pay_method in(1,2))));
+CREATE INDEX IX_uganda_reg ON dbo.uganda_registration(mission_seq);
+CREATE TABLE dbo.uganda_cash_item(seq int identity primary key,cash_type int not null check(cash_type in(1,2)),item_nm nvarchar(50) not null,enabled bit not null default 1,norm as replace(item_nm,' ',''),unique(cash_type,norm),unique(seq,cash_type),rv rowversion);
+INSERT dbo.uganda_cash_item(cash_type,item_nm) VALUES(1,N'후원금'),(1,N'기타수입'),(2,N'항공료'),(2,N'숙박비'),(2,N'식비'),(2,N'교통비'),(2,N'의료물품비'),(2,N'기타지출');
+CREATE TABLE dbo.uganda_payment(seq int identity primary key,mission_seq int not null references dbo.uganda_mission,cash_type int not null,cash_item_seq int not null,payment_item nvarchar(200) not null,payment decimal(18,0) not null check(payment>0),payment_dt date not null,payment_item_desc nvarchar(1000),filename nvarchar(255),attachment varbinary(max),rv rowversion,foreign key(cash_item_seq,cash_type) references dbo.uganda_cash_item(seq,cash_type));
+CREATE INDEX IX_uganda_pay ON dbo.uganda_payment(mission_seq,cash_type);
+CREATE TABLE dbo.uganda_write_request(request_id uniqueidentifier primary key,actor nvarchar(256) not null,payload_hash binary(32),result_seq int,completed_at datetime2 default sysutcdatetime());
+CREATE TABLE dbo.uganda_change_log(seq bigint identity primary key,request_id uniqueidentifier,actor nvarchar(256),changed_at datetime2 default sysutcdatetime(),mission_seq int,entity varchar(20),entity_seq int,action varchar(20),old_amount decimal(18,0),new_amount decimal(18,0),old_method int,new_method int,old_state char(1),new_state char(1),reason nvarchar(200),old_mission_seq int,new_mission_seq int);
+END

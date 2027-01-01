@@ -168,5 +168,11 @@
     <None Include="StoredProcedure\SP_userinfo_role_by_userid_sel.sql" />
     <None Include="StoredProcedure\SP_userinfo_roleid_sel.sql" />
     <None Include="StoredProcedure\SP_userinfo_userid_sel.sql" />
+    <None Include="Migration\20270101_uganda_menu.sql" />
+    <None Include="Migration\20270101_uganda_verify.sql" />
+    <None Include="Migration\20270101_uganda_rollback.sql" />
+    <None Include="Migration\20270101_uganda_schema.sql" />
+    <None Include="StoredProcedure\SP_uganda_read.sql" />
+    <None Include="StoredProcedure\SP_uganda_write.sql" />
   </ItemGroup>
 </Project>

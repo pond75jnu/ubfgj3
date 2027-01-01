@@ -14,7 +14,7 @@ public partial class usercontrol_page_header : System.Web.UI.UserControl
         if (!Page.IsPostBack)
         {
             Breadcrumb();
-            SetPastRetreatNotice();
+            if (!_menu_path.StartsWith("/uganda/", StringComparison.OrdinalIgnoreCase)) SetPastRetreatNotice();
         }
     }
 
