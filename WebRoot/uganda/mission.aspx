@@ -1,4 +1,4 @@
-﻿<%@ Page Title="우간다힐링미션관리" Language="C#" MasterPageFile="~/master/master_main.master" Inherits="UgandaPage" %>
+﻿<%@ Page Title="힐링미션관리" Language="C#" MasterPageFile="~/master/master_main.master" Inherits="UgandaPage" %>
 <%@ Register TagPrefix="ubfgj3_uc" TagName="left_menu" Src="~/userControl/left_menu.ascx" %>
 <asp:Content ContentPlaceHolderID="head" runat="server">
 <link rel="stylesheet" href="/common/css/uganda.css?v=3"/>

@@ -64,7 +64,8 @@
 시스템
   ├─ …                       기존 순서 보존
   ├─ 수양회관리               /staff/retreat
-  ├─ 우간다힐링미션관리        /uganda/mission
+  ├─ 힐링미션 수입·지출코드관리 /uganda/items
+  ├─ 힐링미션관리             /uganda/mission
   └─ …                       기존 나머지 메뉴
 ```
 
@@ -94,7 +95,7 @@
 
 1. dbo.menu_master에서 menu_depth=0의 실무자·시스템, 시스템 아래 /staff/retreat 경로를 각각 유일하게 식별한다. 확장자·대소문자를 정규화한다. 부모가 없거나 중복되면 중단하고 원인을 보고한다.
 2. 적용 전 seq, parent_seq, menu_order, menu_auth, menu_path를 보관한다. 상위의 parent_seq 및 링크 관례는 실무자를 따른다. menu_order=0인 숨김 항목은 보존한다.
-3. 한 트랜잭션에서 실무자 바로 다음에 우간다실무, 수양회관리 바로 다음에 우간다힐링미션관리를 배치한다. 기존 형제의 상대 순서를 유지하고 필요한 범위만 뒤로 민다. 두 기존 상위 메뉴가 인접하지 않으면 배치 확인 후 적용한다.
+3. 한 트랜잭션에서 실무자 바로 다음에 우간다실무, 힐링미션 수입·지출코드관리 바로 다음에 힐링미션관리를 배치한다. 기존 형제의 상대 순서를 유지하고 필요한 범위만 뒤로 민다. 두 기존 상위 메뉴가 인접하지 않으면 배치 확인 후 적용한다.
 4. 신규 부모의 실제 seq로 네 자식을 순서대로 등록한다. 신규 대상은 부모 1개와 링크 5개다. 이미 같은 경로가 있으면 부모와 권한을 검증하고 재사용한다. 재실행 시 순서 밀림·중복이 없어야 한다.
 
 **경로 충돌과 복구 주의사항**
@@ -105,7 +106,7 @@
 
 ## 3. 차수 관리와 전환
 
-### UM-01 우간다힐링미션관리
+### UM-01 힐링미션관리
 
 [수양회관리](WebRoot/staff/retreat.aspx)와 [코드 비하인드](WebRoot/staff/retreat.aspx.cs)의 목록 → 신규/상세 → 저장·삭제·취소 흐름과 스타일을 따른다.
 
@@ -443,7 +444,7 @@ B 취소 직후 유효 등록분 120만 원과 취소 잔액 50만 원을 합하
 
 | ID | 시나리오 | 기대 결과 |
 |---|---|---|
-| AC-01 | 메뉴 SQL을 두 번 실행 | 기존 상대 순서 유지, 실무자 → 우간다실무 → 시스템, 수양회관리 바로 아래 우간다힐링미션관리, 네 하위 링크 각 1개 |
+| AC-01 | 메뉴 SQL을 두 번 실행 | 기존 상대 순서 유지, 실무자 → 우간다실무 → 시스템, 힐링미션 수입·지출코드관리 바로 아래 힐링미션관리, 네 하위 링크 각 1개 |
 | AC-02 | admin/manager/user/비로그인으로 메뉴·직접 URL·저장 POST·파일 접근 | 2.1 권한표와 일치. 거부 시 데이터 변경·파일 노출 없음 |
 | AC-03 | 0건에서 미사용으로 최초 생성 시도, 같은 이름으로 다음 차수 생성, 중복 번호·기간 역전 | 최초 강제 활성, 이름 반복 허용, 중복 번호와 기간 역전 거부 |
 | AC-04 | 두 번째 차수 생성, 활성 교체, 의존성 있는 차수 삭제 | 활성 1건, 기존 기록 보존, 삭제 차단 및 건수 표시 |
@@ -644,7 +645,7 @@ SSMS에서 별도 배치로 `EXEC dbo.SP_uganda_mission_get_list;`를 실행한�
 WebRoot/uganda 폴더에 mission.aspx와 mission.aspx.cs를 만든다. 먼저 아래처럼 조회만 연결하고 다음에 신규·상세·수정·삭제를 추가한다. **전제**는 2장의 권한 검사와 메뉴 공개 여부를 UgandaMissionHelper에 구현하고 mission_get_list를 배포한 상태다.
 
 ```aspx
-<%@ Page Title="우간다힐링미션관리" Language="C#"
+<%@ Page Title="힐링미션관리" Language="C#"
     MasterPageFile="~/master/master_main.master" AutoEventWireup="true"
     CodeFile="mission.aspx.cs" Inherits="uganda_mission" %>
 <%@ Register TagPrefix="uc" TagName="left_menu" Src="~/usercontrol/left_menu.ascx" %>
@@ -653,7 +654,7 @@ WebRoot/uganda 폴더에 mission.aspx와 mission.aspx.cs를 만든다. 먼저 �
 </asp:Content>
 <asp:Content ID="Body" ContentPlaceHolderID="ContentPlaceHolder1" runat="server">
     <uc:left_menu ID="Menu" runat="server" />
-    <h1>우간다힐링미션관리</h1>
+    <h1>힐링미션관리</h1>
     <asp:GridView ID="MissionGrid" runat="server" AutoGenerateColumns="false"
         DataKeyNames="seq" EmptyDataText="등록된 차수가 없습니다.">
         <Columns>

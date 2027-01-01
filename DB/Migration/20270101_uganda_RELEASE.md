@@ -5,7 +5,7 @@
 1. 신규 DB는 20270101_uganda_schema.sql과 SP_uganda_read.sql, SP_uganda_write.sql을 순서대로 적용한다. 기존 프로젝트 배포 방식으로 WebRoot를 배포한다. 배포 대상에는 App_Code/UgandaApi.cs, App_Code/UserInfo.cs, uganda 폴더, common/js/uganda.js, common/css/uganda.css, Global.asax, master/master_main.master, usercontrol/top_nav.ascx.cs, usercontrol/page_header.ascx.cs가 포함된다.
 2. 운영 홈과 기존 메뉴가 정상인지 확인한다. 공개 전 신규 경로의 직접 요청은 권한을 제한한다.
 3. SSMS에서 대상 서버와 DB를 확인하고 ubfgj3에 신규 설치 시 20270101_uganda_menu.sql로 기존 6개 메뉴를 생성한다. 이후 20270101_uganda_items.sql로 비고 열, 기본 코드, 시스템 메뉴를 추가한다. 기존 DB는 이 시점에 SP_uganda_read.sql 및 SP_uganda_write.sql을 적용한다. 기존 코드와 사용 여부는 유지한다.
-4. 20270101_uganda_verify.sql로 menus=7, 기본 수입 5개·지출 15개, invalid_payment_codes=0을 확인한다. admin 또는 manager 계정으로 새로고침하고 시스템 → 우간다힐링미션관리에서 실제 첫 차수를 등록한다. 테스트 금액을 운영에 입력하지 않는다.
+4. 20270101_uganda_verify.sql로 menus=7, 기본 수입 5개·지출 15개, invalid_payment_codes=0을 확인한다. admin 또는 manager 계정으로 새로고침하고 시스템 → 힐링미션관리에서 실제 첫 차수를 등록한다. 테스트 금액을 운영에 입력하지 않는다.
 5. 메뉴 복구가 필요하면 20270101_uganda_rollback.sql을 실행하고 웹 소스를 이전 버전으로 복구한다. 차수·거래·파일·이력은 삭제하지 않는다.
 
 ## 실제 구현과 초기 설계의 차이

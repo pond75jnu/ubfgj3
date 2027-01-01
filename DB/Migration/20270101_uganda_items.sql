@@ -23,16 +23,18 @@ WHERE menu_path='/uganda/mission.aspx' AND parent_seq=4 AND menu_depth=1 AND men
 IF @@ROWCOUNT<>1 OR @position IS NULL OR NOT EXISTS
     (SELECT 1 FROM dbo.menu_master WHERE seq=4 AND menu_nm=N'시스템')
     THROW 51000,N'힐링미션 관리 메뉴 확인',1;
-IF NOT EXISTS(SELECT 1 FROM dbo.menu_master WHERE menu_path='/uganda/items.aspx' OR menu_nm=N'힐링미션수입지출코드관리')
+UPDATE dbo.menu_master SET menu_nm=N'힐링미션 수입·지출코드관리'
+WHERE parent_seq=4 AND menu_path='/uganda/items.aspx' AND menu_nm=N'힐링미션수입지출코드관리';
+IF NOT EXISTS(SELECT 1 FROM dbo.menu_master WHERE menu_path='/uganda/items.aspx' OR menu_nm=N'힐링미션 수입·지출코드관리')
 BEGIN
     UPDATE dbo.menu_master SET menu_order=menu_order+1 WHERE parent_seq=4 AND menu_order>=@position;
     INSERT dbo.menu_master(parent_seq,menu_nm,menu_path,menu_depth,menu_order,menu_auth)
-    VALUES(4,N'힐링미션수입지출코드관리','/uganda/items.aspx',1,@position,'manager');
+    VALUES(4,N'힐링미션 수입·지출코드관리','/uganda/items.aspx',1,@position,'manager');
 END
 IF (SELECT COUNT(*) FROM dbo.menu_master WHERE menu_path LIKE '/uganda%')<>7
  OR NOT EXISTS (SELECT 1 FROM dbo.menu_master i JOIN dbo.menu_master m
                 ON i.parent_seq=m.parent_seq AND i.menu_order+1=m.menu_order
-                WHERE i.menu_path='/uganda/items.aspx' AND i.menu_nm=N'힐링미션수입지출코드관리'
+                WHERE i.menu_path='/uganda/items.aspx' AND i.menu_nm=N'힐링미션 수입·지출코드관리'
                   AND i.menu_depth=1 AND i.menu_auth='manager' AND m.menu_path='/uganda/mission.aspx')
     THROW 51000,N'힐링미션 코드관리 메뉴 확인',1;
 COMMIT;

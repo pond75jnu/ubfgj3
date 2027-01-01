@@ -15,9 +15,11 @@ BEGIN
  (@p,N'수입관리','/uganda/income.aspx',1,2,'manager'),
  (@p,N'지출관리','/uganda/expenses.aspx',1,3,'manager'),
  (@p,N'전체현황','/uganda/status.aspx',1,4,'manager'),
- (4,N'우간다힐링미션관리','/uganda/mission.aspx',1,6,'manager');
+ (4,N'힐링미션관리','/uganda/mission.aspx',1,6,'manager');
 END
 IF (SELECT COUNT(*) FROM dbo.menu_master WHERE menu_path LIKE '/uganda%' AND menu_path<>'/uganda/items.aspx')<>6 OR
  (SELECT COUNT(*) FROM dbo.menu_master WHERE menu_path IN ('/uganda-home','/uganda/registration.aspx','/uganda/income.aspx','/uganda/expenses.aspx','/uganda/status.aspx','/uganda/mission.aspx') AND menu_auth='manager')<>6
  THROW 51000,N'메뉴 충돌',1;
+UPDATE dbo.menu_master SET menu_nm=N'힐링미션관리'
+WHERE parent_seq=4 AND menu_path='/uganda/mission.aspx' AND menu_nm=N'우간다힐링미션관리';
 COMMIT;
