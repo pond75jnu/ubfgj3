@@ -737,7 +737,7 @@
       return;
     }
     working.innerHTML +=
-      '<p class="site-admin-help">비고 외 모든 항목은 필수입니다. 납부금액은 1원 이상 입력하세요. 행삭제는 저장 시 반영됩니다.</p><div id="ugBatchNotice" role="status"></div>' +
+      '<p class="site-admin-help">비고 외 모든 항목은 필수이며 납부금액은 1원 이상입니다. 빈 행과 비고만 입력한 행은 건너뜁니다. 행삭제는 저장을 확정해야 반영됩니다.</p><div id="ugBatchNotice" role="status"></div>' +
       table(
         [
           "연번",
@@ -777,7 +777,7 @@
       count = 0;
     for (const r of working.querySelectorAll("tbody tr")) {
       const result = registrationValues(r);
-      if (!result.errors.length) {
+      if (result && !result.errors.length) {
         total += BigInt(result.values.p);
         count++;
       } else if (+r.dataset.id) {
@@ -796,6 +796,13 @@
       won(total);
   }
   function registrationValues(r, mark = false) {
+    // Memo alone does not start a registration. Only the delete button queues a deletion.
+    if (!Object.keys(registrationFields).some((key) => val(r, key))) {
+      r.querySelectorAll("[aria-invalid]").forEach((el) =>
+        el.removeAttribute("aria-invalid"),
+      );
+      return null;
+    }
     const values = { memo: val(r, "memo") },
       errors = [];
     for (const [key, title] of Object.entries(registrationFields)) {
@@ -868,7 +875,9 @@
     for (const r of working.querySelectorAll("tbody tr")) {
       n++;
       const x = originals.get(+r.dataset.id);
-      const { values, errors } = registrationValues(r, true);
+      const result = registrationValues(r, true);
+      if (!result) continue;
+      const { values, errors } = result;
       if (errors.length) {
         drafts.push({ r, original: x, index: n - 1 });
         warnings.push(n + "행 · " + errors.join(", "));
@@ -949,7 +958,9 @@
       working.querySelector('[aria-invalid="true"]')?.focus();
     }
     if (!changes.length) {
-      if (!warnings.length) alert("변경된 행이 없습니다.");
+      if (!warnings.length)
+        working.querySelector("#ugBatchNotice").textContent =
+          "변경된 행이 없습니다.";
       return;
     }
     if (dup && !confirm("같은 이름이 있습니다. 동명이인인가요?")) return;
