@@ -139,10 +139,9 @@
   background: #eef4ff;
   font-weight: 700;
 }
-#uganda #preview {
-  display: block;
+#ugBatchNotice:not(:empty) {
   margin: 10px 0;
-  color: #0057ff;
+  color: #b42318;
 }
 #uganda td select {
   min-width: 92px;
@@ -157,8 +156,21 @@
 #uganda td [name="memo"] {
   min-width: 160px;
 }
-#uganda [data-op] {
-  background: #ffe7df;
+#uganda [aria-invalid="true"] {
+  outline: 2px solid #c62828;
+  outline-offset: -2px;
+}
+#uganda[data-kind="registration"] tbody {
+  counter-reset: registration;
+}
+#uganda .ug-row-number::before {
+  counter-increment: registration;
+  content: counter(registration);
+}
+@media (max-width: 640px) {
+  #uganda td:has(.ug-row-number)::before {
+    content: "연번";
+  }
 }
 @media (max-width: 640px) {
   #uganda[data-kind="registration"] table:has(input) :is(thead) {

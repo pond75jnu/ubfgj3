@@ -107,7 +107,7 @@
       throw Error(j.error || "접근 권한 또는 로그인 상태를 확인하세요.");
     return j;
   }
-  async function save(k, id, d, p, file) {
+  async function save(k, id, d, p, file, drafts) {
     if (busy) return;
     const current = k === "items" ? null : active(d);
     p.active = current?.v || "";
@@ -154,6 +154,10 @@
         codeList();
         return true;
       }
+      if (drafts?.length) {
+        await restoreDrafts(drafts, p.rows.length);
+        return true;
+      }
       location.reload();
       return true;
     } catch (e) {
@@ -164,6 +168,7 @@
   }
   if (sw)
     sw.onclick = async () => {
+      if (busy) return;
       try {
         const d = await request(api("switch", 0)),
           a = active(d);
@@ -666,12 +671,22 @@
       return;
     save(kind, mission ? x.seq || 0 : m, data, p, f);
   }
+  const removed = new Map();
+  const registrationFields = {
+    nm: "이름",
+    g: "성별",
+    mt: "회원구분",
+    st: "학생여부",
+    p: "납부금액",
+    pm: "납부방법",
+  };
   function row(x = {}) {
     return (
       '<tr data-id="' +
       (x.seq || 0) +
       '">' +
       [
+        '<span class="ug-row-number"></span>',
         input("nm", x.person_name, 50),
         pick("g", x.gender, pairs(gender)),
         pick("mt", x.member_type, pairs(member)),
@@ -682,7 +697,7 @@
         ),
         pick("pm", x.pay_method, pairs(method)),
         input("memo", x.memo, 500),
-        btn("drop", x.seq ? "등록 취소" : "삭제", "", "site-button-danger"),
+        btn("drop", "행삭제", "", "site-button-danger"),
       ]
         .map((z) => "<td>" + z + "</td>")
         .join("") +
@@ -690,6 +705,7 @@
     );
   }
   function registration() {
+    removed.clear();
     const c = people.filter((x) => x.reg_state === "C");
     working.innerHTML =
       registrationSummary(live.length, fees) +
@@ -721,9 +737,10 @@
       return;
     }
     working.innerHTML +=
-      '<p class="site-admin-help">납부금액은 1원 이상 입력하고 납부방법을 선택하세요.</p>' +
+      '<p class="site-admin-help">비고 외 모든 항목은 필수입니다. 납부금액은 1원 이상 입력하세요. 행삭제는 저장 시 반영됩니다.</p><div id="ugBatchNotice" role="status"></div>' +
       table(
         [
+          "연번",
           "이름",
           "성별",
           "회원구분",
@@ -756,66 +773,109 @@
     return p;
   }
   function preview() {
-    const rows = [...working.querySelectorAll("tbody tr")].filter(
-      (r) => !r.dataset.op && val(r, "nm"),
-    );
-    let total = BigInt(data.totals.retained ?? 0);
-    let valid = true;
-    for (const r of working.querySelectorAll("tr[data-op=C]"))
-      total += BigInt(live.find((x) => x.seq == r.dataset.id).paid_amount);
-    for (const r of rows) {
-      try {
-        total += BigInt(positiveAmount(val(r, "p")));
-      } catch {
-        valid = false;
+    let total = BigInt(data.totals.retained ?? 0),
+      count = 0;
+    for (const r of working.querySelectorAll("tbody tr")) {
+      const result = registrationValues(r);
+      if (!result.errors.length) {
+        total += BigInt(result.values.p);
+        count++;
+      } else if (+r.dataset.id) {
+        total += BigInt(live.find((x) => x.seq == r.dataset.id).paid_amount);
+        count++;
       }
     }
+    working.querySelector("#ugBatchNotice").textContent = removed.size
+      ? "저장 시 " + removed.size + "명 삭제 예정"
+      : "";
     working.querySelector(".site-regist-summary-label").textContent =
       "총 등록비 (저장 전)";
     working.querySelector(".site-regist-summary-count").textContent =
-      rows.length + "명";
-    working.querySelector(".site-regist-summary-amount").textContent = valid
-      ? won(total)
-      : "금액 확인";
+      count + "명";
+    working.querySelector(".site-regist-summary-amount").textContent =
+      won(total);
   }
-  function registrationAmount(r) {
-    const field = r.querySelector("[name=p]");
+  function registrationValues(r, mark = false) {
+    const values = { memo: val(r, "memo") },
+      errors = [];
+    for (const [key, title] of Object.entries(registrationFields)) {
+      const input = r.querySelector('[name="' + key + '"]');
+      let value = input.value.trim(),
+        error = "";
+      if (!value) error = title;
+      else if (key === "p") {
+        try {
+          value = positiveAmount(value);
+        } catch {
+          error = "납부금액(1원 이상 정수)";
+        }
+      }
+      if (error) errors.push(error);
+      if (mark) {
+        if (error) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+      }
+      values[key] = ["mt", "pm"].includes(key) ? Number(value) : value;
+    }
+    return { values, errors };
+  }
+
+  // Keep unsaved input and its original version when only part of a batch was saved.
+  async function restoreDrafts(drafts, savedCount) {
+    dirty = true;
     try {
-      return positiveAmount(field.value.trim());
-    } catch {
-      field.focus();
-      throw Error("납부금액은 1원 이상의 정수로 입력하세요.");
+      const updated = await request(api(kind, m));
+      for (const { original } of drafts) {
+        if (!original) continue;
+        const current = updated.people.find((x) => x.seq === original.seq);
+        if (!current || current.v !== original.v)
+          throw Error("다른 사용자가 미완성 행을 변경했습니다.");
+      }
+      data = updated;
+      draw();
+      const tbody = working.querySelector("tbody");
+      if (!live.length) tbody.replaceChildren();
+      for (const { r, original, index } of drafts) {
+        if (original)
+          tbody
+            .querySelector('tr[data-id="' + original.seq + '"]')
+            .replaceWith(r);
+        else tbody.insertBefore(r, tbody.rows[index] || null);
+      }
+      preview();
+      working.querySelector("#ugBatchNotice").textContent =
+        savedCount +
+        "건 저장 완료 · " +
+        drafts.length +
+        "개 행은 입력을 마친 뒤 다시 저장하세요.";
+      tbody.querySelector('[aria-invalid="true"]')?.focus();
+    } catch (e) {
+      working.querySelector('[data-action="batch"]').disabled = true;
+      alert(
+        "완성된 행은 저장됐습니다. 미완성 행의 입력 내용을 복사한 뒤 새로 조회하세요.\n" +
+          e.message,
+      );
     }
   }
-  function batch() {
+  async function batch() {
     const changes = [],
+      drafts = [],
+      warnings = [],
       names = new Set();
+    const originals = new Map(live.map((x) => [x.seq, x]));
     let dup = false,
       n = 0;
     for (const r of working.querySelectorAll("tbody tr")) {
       n++;
-      const x = live.find((x) => x.seq == r.dataset.id);
-      if (r.dataset.op) {
-        changes.push({
-          n,
-          o: r.dataset.op,
-          i: x.seq,
-          v: x.v,
-          why: r.dataset.why,
-        });
+      const x = originals.get(+r.dataset.id);
+      const { values, errors } = registrationValues(r, true);
+      if (errors.length) {
+        drafts.push({ r, original: x, index: n - 1 });
+        warnings.push(n + "행 · " + errors.join(", "));
         continue;
       }
-      const v = (k) => val(r, k);
-      if (!x && !["nm", "g", "mt", "st", "p", "pm", "memo"].some(v)) continue;
       try {
-        const p = registrationAmount(r),
-          nm = required(r, "nm"),
-          g = required(r, "g"),
-          mt = +required(r, "mt"),
-          st = required(r, "st"),
-          pm = +v("pm"),
-          memo = v("memo");
-        if (!pm) throw Error("납부방법을 선택하세요.");
+        const { nm, g, mt, st, p, pm, memo } = values;
         if (names.has(nm)) dup = true;
         names.add(nm);
         const z = {
@@ -844,8 +904,6 @@
             BigInt(p) < BigInt(x.paid_amount) ||
             (x.pay_method && x.pay_method !== pm)
           ) {
-            if (detailsChanged)
-              throw Error("개인정보 변경과 금액 정정은 따로 저장하세요.");
             let refund = false;
             if (BigInt(p) < BigInt(x.paid_amount)) {
               const choice = prompt(
@@ -875,24 +933,55 @@
         throw Error(n + "행 " + e.message);
       }
     }
-    if (!changes.length) return alert("변경된 행이 없습니다.");
+    for (const x of removed.values())
+      changes.push({
+        n: ++n,
+        o: "D",
+        i: x.seq,
+        v: x.v,
+        why: "등록관리 행삭제",
+      });
+    if (warnings.length) {
+      alert(
+        "다음 행은 저장에서 제외됩니다. 필수 항목을 확인하세요.\n" +
+          warnings.join("\n"),
+      );
+      working.querySelector('[aria-invalid="true"]')?.focus();
+    }
+    if (!changes.length) {
+      if (!warnings.length) alert("변경된 행이 없습니다.");
+      return;
+    }
     if (dup && !confirm("같은 이름이 있습니다. 동명이인인가요?")) return;
-    const cancellations = changes.filter((x) => x.o === "C").length;
+    const deletion = removed.size
+      ? "\n" +
+        removed.size +
+        "명의 등록 자료가 영구 삭제되며 총 등록비에서 " +
+        won(
+          [...removed.values()].reduce(
+            (sum, x) => sum + BigInt(x.paid_amount),
+            0n,
+          ),
+        ) +
+        "을 뺍니다."
+      : "";
     if (
-      confirm(
+      !confirm(
         label(selected) +
           " · " +
           changes.length +
-          "건" +
-          (cancellations
-            ? " (등록 취소 " +
-              cancellations +
-              "건 포함, 납부금액은 환불 전까지 유지됩니다.)"
-            : "") +
-          " 저장할까요?",
+          "건을 저장할까요?" +
+          deletion,
       )
     )
-      save(kind, m, data, { op: "batch", rows: changes });
+      return;
+    const panel = working;
+    panel.inert = true;
+    try {
+      await save(kind, m, data, { op: "batch", rows: changes }, null, drafts);
+    } finally {
+      panel.inert = false;
+    }
   }
   function status() {
     const t = data.totals,
@@ -946,6 +1035,7 @@
     if (e.target.id === "ugSelect" || e.target.id === "ugType") return;
     dirty = true;
     if (kind === "registration" && !cancelled) {
+      e.target.removeAttribute("aria-invalid");
       preview();
     }
   };
@@ -967,7 +1057,7 @@
   body.onkeydown = (e) => {
     if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
   };
-  body.onclick = (e) => {
+  body.onclick = async (e) => {
     const b = e.target.closest("button");
     if (!b || busy) return;
     const { action: a, id } = b.dataset;
@@ -1001,19 +1091,10 @@
       if (a === "submit" || a === "delete") submit(a === "delete");
       if (a === "append") {
         const tbody = working.querySelector("tbody");
-        const last = tbody.lastElementChild;
-        if (
-          last &&
-          last.dataset.id === "0" &&
-          ![...last.querySelectorAll("input,select")].some((el) => el.value)
-        ) {
-          last.querySelector("input").focus();
-          return;
-        }
         tbody.insertAdjacentHTML("beforeend", row());
         tbody.lastElementChild.querySelector("input").focus();
       }
-      if (a === "batch") batch();
+      if (a === "batch") await batch();
       if (a === "cancelled") {
         dirty = false;
         cancelled = !cancelled;
@@ -1022,21 +1103,8 @@
       if (a === "drop") {
         const r = b.closest("tr"),
           x = live.find((x) => x.seq == r.dataset.id);
-        if (!x) r.remove();
-        else if (r.dataset.op) {
-          delete r.dataset.op;
-          b.textContent = "등록 취소";
-          r.querySelectorAll("input,select").forEach(
-            (el) => (el.disabled = false),
-          );
-        } else {
-          r.dataset.op = "C";
-          r.dataset.why = "등록 명단에서 취소";
-          b.textContent = "되돌리기";
-          r.querySelectorAll("input,select").forEach(
-            (el) => (el.disabled = true),
-          );
-        }
+        if (x) removed.set(x.seq, x);
+        r.remove();
         dirty = true;
         preview();
       }

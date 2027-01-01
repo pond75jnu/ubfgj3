@@ -4248,7 +4248,7 @@ BEGIN
  BEGIN
  select @old=paid_amount,@state=reg_state,@method=pay_method from dbo.uganda_registration where seq=@id and mission_seq=@m and convert(varchar(18),convert(binary(8),rv),1)=@v and reg_state<>'D';
  IF @state is null THROW 51002,N'등록 변경 충돌',1;
- IF (@state='C' and @o not in('R','F','E')) or (@state='A' and @o='R') or (@o='D' and @old>0) THROW 51004,@error,1;
+ IF (@state='C' and @o not in('R','F','E')) or (@state='A' and @o='R') THROW 51004,@error,1;
  END
  SET @next=case @o when 'C' then 'C' when 'D' then 'D' when 'R' then 'A' else isnull(@state,'A') end;
  IF @o in('I','U','E','F')
@@ -4270,14 +4270,24 @@ BEGIN
     SET @error=concat(@n,N'행 납부금액은 1원 이상이어야 합니다. 전액 환불은 등록 취소 후 처리하세요.');
     THROW 51003,@error,1;
  END
- IF @o in('I','U') and (isnull(@nm,'')='' or isnull(@g,'') not in('M','F') or isnull(@st,'') not in('G','S') or isnull(@mt,0) not between 1 and 3) THROW 51003,@error,1;
+ DECLARE @editDetails bit=CASE WHEN @o IN ('I','U') OR (@state='A' AND @o IN ('E','F')) THEN 1 ELSE 0 END;
+ IF @editDetails=1 and (isnull(@nm,'')='' or isnull(@g,'') not in('M','F') or isnull(@st,'') not in('G','S') or isnull(@mt,0) not between 1 and 3) THROW 51003,@error,1;
  IF @o='I'
  BEGIN
  insert dbo.uganda_registration(mission_seq,person_name,gender,member_type,student_type,paid_amount,pay_method,memo) values(@m,@nm,@g,@mt,@st,@amt,@pm,@memo);
  SET @id=scope_identity();
  END
+ ELSE IF @o='D'
+ BEGIN
+    -- Only explicit, version-checked selections from this mission can be removed.
+    DELETE dbo.uganda_registration
+    WHERE seq=@id AND mission_seq=@m AND reg_state='A' AND CONVERT(varchar(18),CONVERT(binary(8),rv),1)=@v;
+    IF @@ROWCOUNT<>1 THROW 51002,N'등록 변경 충돌',1;
+    SET @amt=0;
+    SET @pm=NULL;
+ END
  ELSE
- update dbo.uganda_registration set person_name=iif(@o='U',@nm,person_name),gender=iif(@o='U',@g,gender),student_type=iif(@o='U',@st,student_type),member_type=iif(@o='U',@mt,member_type),memo=iif(@o='U',@memo,memo),paid_amount=@amt,pay_method=@pm,reg_state=@next,cancelled_at=case when @o='C' then sysutcdatetime() when @next='C' then cancelled_at end where seq=@id;
+ update dbo.uganda_registration set person_name=iif(@editDetails=1,@nm,person_name),gender=iif(@editDetails=1,@g,gender),student_type=iif(@editDetails=1,@st,student_type),member_type=iif(@editDetails=1,@mt,member_type),memo=iif(@editDetails=1,@memo,memo),paid_amount=@amt,pay_method=@pm,reg_state=@next,cancelled_at=case when @o='C' then sysutcdatetime() when @next='C' then cancelled_at end where seq=@id;
  insert dbo.uganda_change_log(request_id,actor,mission_seq,entity,entity_seq,action,old_amount,new_amount,old_method,new_method,old_state,new_state,reason) values(@request,@actor,@m,@kind,@id,@o,@old,@amt,@method,@pm,@state,@next,@why);
  delete @rows where n=@n;
  END
