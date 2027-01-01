@@ -37,7 +37,7 @@
             <script src="/Common/js/jquery-ui-1.13.1.min.js"></script>
             <script src="/common/js/custom.js?v=tailwind-26"></script>
 
-        <script src="/common/js/uganda.js?v=1"></script>
+        <script src="/common/js/uganda.js?v=2"></script>
         </main>
 
     </form>

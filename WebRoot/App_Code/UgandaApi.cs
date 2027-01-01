@@ -106,7 +106,6 @@ public class UgandaApi : IHttpHandler, IRequiresSessionState
             if(Array.IndexOf(new[]{"registration","mission","income","expenses","status","switch"},k)<0) throw new FormatException();
             int m=int.Parse(q.QueryString["m"]??"0"), id=int.Parse(q.QueryString["id"]??"0");
             if(m<0 || id<0) throw new FormatException();
-            bool admin=UserInfo.UserRole.ToLowerInvariant()=="admin";
             if(q.HttpMethod=="GET") {
                 DataSet d=EfStoredProcedure.ExecuteDataSet("dbo.SP_uganda_read",new SqlParameter("@kind",k),new SqlParameter("@m",m),new SqlParameter("@id",id));
                 if(id>0) {
@@ -122,7 +121,7 @@ public class UgandaApi : IHttpHandler, IRequiresSessionState
                     foreach(DataRow mission in d.Tables[0].Rows)
                         if ((bool)mission["is_active"]) m = (int)mission["seq"];
                 }
-                response.Write(js.Serialize(new { missions=Rows(d.Tables[0]),people=Rows(d.Tables[1]),items=Rows(d.Tables[2]),payments=Rows(d.Tables[3]),totals=Rows(d.Tables[4])[0],groups=Rows(d.Tables[5]),admin=admin,token=Token(ctx,k,m,true) }));
+                response.Write(js.Serialize(new { missions=Rows(d.Tables[0]),people=Rows(d.Tables[1]),items=Rows(d.Tables[2]),payments=Rows(d.Tables[3]),totals=Rows(d.Tables[4])[0],groups=Rows(d.Tables[5]),token=Token(ctx,k,m,true) }));
                 return;
             }
             if(q.HttpMethod!="POST" || Token(ctx,k,m,false)==null || q.Headers["X-Uganda"]!=Token(ctx,k,m,false)) {response.StatusCode=403;response.Write("{}");return;}
@@ -144,13 +143,18 @@ public class UgandaApi : IHttpHandler, IRequiresSessionState
             }
             object result=EfStoredProcedure.ExecuteScalar("dbo.SP_uganda_write",
                 new SqlParameter("@kind",k),new SqlParameter("@m",m),new SqlParameter("@actor",UserInfo.UserID),
-                new SqlParameter("@admin",admin),new SqlParameter("@json",SqlDbType.NVarChar,-1){Value=json},
+                new SqlParameter("@json",SqlDbType.NVarChar,-1){Value=json},
                 new SqlParameter("@request",Guid.Parse(q.Form["request"])),
                 new SqlParameter("@filename",SqlDbType.NVarChar,255){Value=(object)name??DBNull.Value},
                 new SqlParameter("@file",SqlDbType.VarBinary,-1){Value=(object)file??DBNull.Value});
             response.Write(js.Serialize(new {m=result}));
         } catch(SqlException ex) {
             response.StatusCode=409;
+            if (ex.Number == 51008) {
+                response.StatusCode = 403;
+                response.Write(js.Serialize(new { error = "우간다실무 권한이 없습니다." }));
+                return;
+            }
             string msg=ex.Number==51002?"다른 사용자가 변경했습니다. 새로 조회해 주세요.":ex.Number==51004?"삭제할 수 없거나 처리 상태가 다릅니다.":ex.Number==2601||ex.Number==2627?"중복된 차수 또는 항목입니다.":ex.Number==51003?ex.Message:"차수와 입력값을 확인해 주세요.";
             response.Write(js.Serialize(new {error=msg}));
         } catch(Exception) {

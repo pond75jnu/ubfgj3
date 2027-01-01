@@ -359,7 +359,7 @@
       ) +
       (mission ? "" : btn("item", "새 항목 추가")) +
       '</div><div id="ugForm"></div>';
-    if (!mission && data.admin)
+    if (!mission)
       html +=
         "<details><summary>분류 사용 설정</summary>" +
         data.items

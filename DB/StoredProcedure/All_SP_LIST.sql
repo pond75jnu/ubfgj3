@@ -4108,11 +4108,23 @@ GO
 /******************************************************************************
  * SP_uganda_write.sql
  ******************************************************************************/
-CREATE OR ALTER PROCEDURE dbo.SP_uganda_write @m int,@kind varchar(20),@actor nvarchar(256),@admin bit,@request uniqueidentifier,@json nvarchar(max),@filename nvarchar(255)=null,@file varbinary(max)=null
+CREATE OR ALTER PROCEDURE dbo.SP_uganda_write @m int,@kind varchar(20),@actor nvarchar(256),@admin bit=NULL,@request uniqueidentifier,@json nvarchar(max),@filename nvarchar(255)=null,@file varbinary(max)=null
 AS
 BEGIN
 SET XACT_ABORT ON;
 SET NOCOUNT ON;
+-- Keep @admin for callers using the previous signature. Only membership grants access.
+IF NOT EXISTS (
+    SELECT 1
+    FROM dbo.aspnet_Users AS u
+    JOIN dbo.aspnet_Applications AS a ON a.ApplicationId = u.ApplicationId
+    JOIN dbo.aspnet_UsersInRoles AS ur ON ur.UserId = u.UserId
+    JOIN dbo.aspnet_Roles AS r ON r.RoleId = ur.RoleId AND r.ApplicationId = u.ApplicationId
+    WHERE a.LoweredApplicationName = N'/'
+      AND u.LoweredUserName = LOWER(@actor)
+      AND r.LoweredRoleName IN (N'admin', N'manager')
+)
+    THROW 51008, N'우간다실무 권한이 없습니다.', 1;
 BEGIN TRAN;
 DECLARE @lock int;
 EXEC @lock=sys.sp_getapplock @Resource='uganda_write',@LockMode='Exclusive',@LockTimeout=5000;
@@ -4225,7 +4237,7 @@ BEGIN
  END
  ELSE IF @op='toggle'
  BEGIN
- update dbo.uganda_cash_item set enabled=1-enabled where @admin=1 and seq=@id and cash_type=@t and convert(varchar(18),convert(binary(8),rv),1)=@v;
+ update dbo.uganda_cash_item set enabled=1-enabled where seq=@id and cash_type=@t and convert(varchar(18),convert(binary(8),rv),1)=@v;
  IF @@ROWCOUNT<>1 THROW 51002,N'항목 확인',1;
  END
  ELSE
