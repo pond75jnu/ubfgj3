@@ -66,6 +66,7 @@ BEGIN
 select @a=seq,@av=convert(varchar(18),convert(binary(8),rv),1) from dbo.uganda_mission where is_active=1;
 IF isnull(json_value(@json,'$.active'),'!')<>@av THROW 51002,N'활성 차수 변경',1;
 IF @m<>0 and not exists(select 1 from dbo.uganda_mission where seq=@m) THROW 51001,N'차수 없음',1;
+IF @kind<>'mission' AND @m<>@a THROW 51003,N'현재 사용 중인 차수가 아닙니다. 새로 조회해 주세요.',1;
 IF @m<>@a and @m>0 and @op<>'switch' and isnull(json_value(@json,'$.confirm'),0)<>1 THROW 51007,N'비활성 확인 필요',1;
 IF @m=0 and @kind<>'mission' THROW 51001,N'차수 없음',1;
 IF @kind='mission'
@@ -79,6 +80,8 @@ BEGIN
  END
  ELSE IF @op='save'
  BEGIN
+ IF @a<>0 AND @m<>@a AND JSON_VALUE(@json,'$.use')='1'
+    THROW 51003,N'사용 차수는 힐링미션 전환에서만 변경할 수 있습니다.',1;
  DECLARE @no int=json_value(@json,'$.mission_no'),@name nvarchar(100)=trim(json_value(@json,'$.mission_name')),@place nvarchar(200)=trim(json_value(@json,'$.place')),@s date=json_value(@json,'$.start_date'),@e date=json_value(@json,'$.end_date'),@intro nvarchar(max)=(select introduction from openjson(@json) with(introduction nvarchar(max))),@bank nvarchar(300)=json_value(@json,'$.bank_info');
  IF isnull(@name,'')='' or isnull(@place,'')='' or @s>@e THROW 51003,N'입력 오류',1;
  IF @m=0
@@ -88,12 +91,11 @@ BEGIN
  END
  ELSE
  BEGIN
- IF @m=@a and isnull(json_value(@json,'$.use'),0)<>1 THROW 51004,N'활성 해제 불가',1;
  update dbo.uganda_mission set mission_no=@no,mission_name=@name,place=@place,start_date=@s,end_date=@e,introduction=@intro,bank_info=@bank,filename=case when @remove=1 then null else coalesce(@filename,filename) end,attachment=case when @remove=1 then null else coalesce(@file,attachment) end where seq=@m;
  END
  END
  ELSE IF isnull(@op,'')<>'switch' THROW 51003,N'작업 오류',1;
- IF @op='switch' OR (@op='save' and (@a=0 or json_value(@json,'$.use')=1))
+ IF @op='switch' OR (@op='save' and @a=0)
  BEGIN
  IF @m=0 THROW 51001,N'차수 없음',1;
  IF @m<>@a

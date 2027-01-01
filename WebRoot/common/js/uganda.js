@@ -18,14 +18,8 @@
         })[c],
     );
   const won = (v) => BigInt(v).toLocaleString("ko-KR") + "원";
-  const label = (x) =>
-    "제" +
-    x.mission_no +
-    "차 " +
-    x.mission_name +
-    " (" +
-    x.start_date.slice(0, 4) +
-    ")";
+  const missionName = (x) => "제" + x.mission_no + "차 " + x.mission_name;
+  const label = (x) => missionName(x) + " (" + x.start_date.slice(0, 4) + ")";
   const active = (d) => d.missions.find((x) => x.is_active);
   const api = (k, m) => "/uganda/api.ashx?kind=" + k + "&m=" + m;
   let data,
@@ -49,9 +43,9 @@
           "</option>",
       )
       .join("");
-  const missions = (d, id) =>
+  const missions = (rows, id) =>
     options(
-      d.missions.map((x) => [
+      rows.map((x) => [
         x.seq,
         (x.is_active ? "[사용] " : "") +
           label(x) +
@@ -148,7 +142,7 @@
     if (file) f.append("file", file);
     busy = true;
     try {
-      const result = await request(api(k, id), {
+      await request(api(k, id), {
         method: "POST",
         body: f,
         headers: { "X-Uganda": d.token },
@@ -160,13 +154,7 @@
         codeList();
         return true;
       }
-      const url = new URL(location.href);
-      url.search = "";
-      if (result.m && kind !== "mission")
-        url.searchParams.set("missionId", result.m);
-      url.hash = tab ? "money" : "";
-      if (url.href === location.href) location.reload();
-      else location.assign(url);
+      location.reload();
       return true;
     } catch (e) {
       alert(e.message + "\n응답이 불확실하면 같은 내용으로 다시 시도하세요.");
@@ -187,7 +175,7 @@
           '<h2 style="font-weight:bold">힐링미션 전환</h2><p>현재 ' +
           esc(label(a)) +
           '</p><select class="ui-select" style="width:100%;margin:20px 0">' +
-          missions(d, a.seq) +
+          missions(d.missions, a.seq) +
           '</select><div style="display:flex;justify-content:end;gap:8px">' +
           btn("close", "취소") +
           btn("switch", "전환", "", "site-button-primary") +
@@ -284,43 +272,15 @@
     fees = BigInt(data.totals.fees);
     body.innerHTML =
       (kind !== "mission" && m
-        ? '<div class="site-admin-filterbar"><select aria-label="힐링미션 차수" class="ui-select" id="ugSelect">' +
-          missions(data, m) +
+        ? '<div class="site-admin-filterbar"><select aria-label="힐링미션 차수" class="ui-select site-readonly-input" id="ugSelect" disabled>' +
+          missions([selected], m) +
           "</select></div>"
         : "") + '<div id="ugWork"></div>';
     working = body.querySelector("#ugWork");
-    if (kind !== "mission" && m) {
-      for (const link of document.querySelectorAll(
-        ".site-sidebar a.site-side-link",
-      )) {
-        if (
-          /^\/uganda\/(registration|income|expenses|status)$/i.test(
-            link.pathname,
-          )
-        )
-          link.search = "?missionId=" + m;
-      }
-    }
     if (kind !== "mission" && !m) {
       working.innerHTML =
         '<a href="/uganda/mission">첫 힐링미션을 등록하세요 →</a>';
       return;
-    }
-    if (kind !== "mission") {
-      const sel = body.querySelector("#ugSelect");
-      sel.onchange = () => {
-        if (canLeave()) {
-          dirty = false;
-          location.assign("?missionId=" + sel.value + (tab ? "#money" : ""));
-        } else sel.value = m;
-      };
-      if (!selected.is_active)
-        sel.insertAdjacentHTML(
-          "afterend",
-          "<strong>이전 차수 편집 중 · 현재 사용 " +
-            esc(label(active(data))) +
-            "</strong>",
-        );
     }
     if (kind === "registration") registration();
     else if (kind === "status") status();
@@ -511,7 +471,7 @@
       mission
         ? [
             i + 1,
-            esc(label(x)),
+            esc(missionName(x)),
             esc(x.place),
             x.start_date + " ~ " + x.end_date,
             x.is_active ? "사용" : "미사용",
@@ -533,7 +493,7 @@
       lines.unshift([
         "—",
         feeLabel(),
-        '<a href="/uganda/registration?missionId=' + m + '">등록비 전체</a>',
+        '<a href="/uganda/registration">등록비 전체</a>',
         won(fees),
         "—",
         "—",
@@ -594,9 +554,7 @@
         field("납부계좌", input("bank_info", x.bank_info, 300)) +
         field(
           "사용여부",
-          '<select class="ui-select" name="use" ' +
-            (x.is_active || !data.missions.length ? "disabled" : "") +
-            ">" +
+          '<select class="ui-select site-readonly-input" name="use" disabled>' +
             options(
               [
                 [1, "사용"],
@@ -605,6 +563,7 @@
               x.is_active || !data.missions.length ? 1 : 0,
             ) +
             "</select>",
+          "사용 차수는 상단 힐링미션 전환에서 변경하세요.",
         )
       : field(
           "항목 *",
@@ -671,13 +630,6 @@
           throw Error("차수와 기간을 확인하세요.");
         p.bank_info = val(form, "bank_info");
         p.introduction = val(form, "introduction");
-        p.use = +val(form, "use");
-        if (
-          p.use &&
-          !x.is_active &&
-          !confirm("모든 사용자의 기본 차수를 변경할까요?")
-        )
-          return;
       } else {
         p.payment = money(p.payment);
         if (p.payment === "0") throw Error("양수만 가능합니다.");
@@ -1026,7 +978,7 @@
         history.replaceState(
           null,
           "",
-          "?missionId=" + m + (tab ? "#money" : ""),
+          location.pathname + (tab ? "#money" : ""),
         );
         status();
       }
@@ -1117,14 +1069,12 @@
       codeList();
       return;
     }
-    const raw = new URLSearchParams(location.search).get("missionId");
-    if (raw !== null && !/^[1-9]\d*$/.test(raw))
-      throw Error("잘못된 차수입니다.");
-    data = await request(api(kind, raw || 0));
-    selected = raw ? data.missions.find((r) => r.seq == raw) : active(data);
+    // Old bookmarks must not override the mission selected through the switch dialog.
+    if (location.search)
+      history.replaceState(null, "", location.pathname + location.hash);
+    data = await request(api(kind, 0));
+    selected = active(data);
     m = selected?.seq || 0;
-    if (m && kind !== "mission" && !raw)
-      history.replaceState(null, "", "?missionId=" + m + location.hash);
     draw();
   })().catch((e) => {
     body.textContent = e.message + " ";
