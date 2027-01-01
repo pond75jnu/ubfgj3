@@ -253,16 +253,21 @@
       "</div></div>"
     );
   }
+  const formatAmount = (v) => BigInt(v).toLocaleString("ko-KR");
   const amount = (key, v) =>
-    input(key, v, 23).replace("<input", '<input inputmode="numeric"');
-  const money = (v) => {
+    input(key, v == null || v === "" ? "" : formatAmount(v), 23).replace(
+      "<input",
+      '<input inputmode="numeric" data-amount',
+    );
+  const amountDigits = (v) => {
     if (
       !/^(?:\d+|\d{1,3}(,\d{3})+)$/.test(v) ||
       v.replaceAll(",", "").length > 18
     )
       throw Error("원 단위 숫자를 입력하세요.");
-    return String(BigInt(v.replaceAll(",", "")));
+    return v.replaceAll(",", "");
   };
+  const money = (v) => String(BigInt(amountDigits(v)));
   const val = (el, key) =>
     el.querySelector('[name="' + key + '"]').value.trim();
   const required = (el, key) => {
@@ -589,7 +594,7 @@
         field(
           "비고",
           input("payment_item_desc", x.payment_item_desc, 1000),
-          "외화는 환산 근거를 기록해 주세요.",
+          kind === "income" ? "외화는 환산 근거를 기록해 주세요." : "",
         );
     form.innerHTML =
       '<div class="site-entry-form-title">' +
@@ -1040,7 +1045,51 @@
       }
     }
   }
+  // Edit raw digits and format only when focus leaves the field.
+  body.addEventListener("focusin", ({ target }) => {
+    if (!target.matches("input[data-amount]")) return;
+    target.value = target.value.replaceAll(",", "");
+    target.dataset.digits = target.value;
+    target.select();
+  });
+  body.addEventListener("beforeinput", (e) => {
+    const field = e.target;
+    if (!field.matches("input[data-amount]") || !e.data || e.isComposing)
+      return;
+    const length =
+      field.value.length - (field.selectionEnd - field.selectionStart);
+    if (/\D/.test(e.data) || length + e.data.length > 18) e.preventDefault();
+  });
+  body.addEventListener("paste", (e) => {
+    const field = e.target;
+    if (!field.matches("input[data-amount]")) return;
+    e.preventDefault();
+    const text = e.clipboardData.getData("text").trim();
+    // Reject invalid amounts as a whole so that -100 or 1.5 cannot become 100 or 15.
+    let digits;
+    try {
+      digits = amountDigits(text);
+    } catch {
+      return;
+    }
+    const { selectionStart, selectionEnd } = field;
+    if (
+      field.value.length - (selectionEnd - selectionStart) + digits.length >
+      18
+    )
+      return;
+    field.setRangeText(digits, selectionStart, selectionEnd, "end");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   body.oninput = (e) => {
+    const field = e.target;
+    if (field.matches("input[data-amount]")) {
+      if (!/^\d{0,18}$/.test(field.value)) {
+        field.value = field.dataset.digits || "";
+        return;
+      }
+      field.dataset.digits = field.value;
+    }
     if (e.target.id === "ugSelect" || e.target.id === "ugType") return;
     dirty = true;
     if (kind === "registration" && !cancelled) {
@@ -1048,20 +1097,9 @@
       preview();
     }
   };
-  body.addEventListener("focusout", (e) => {
-    if (["p", "payment"].includes(e.target.name) && e.target.value) {
-      try {
-        e.target.value = BigInt(money(e.target.value)).toLocaleString("ko-KR");
-      } catch {}
-    }
-  });
-  body.addEventListener("focusin", (e) => {
-    if (["p", "payment"].includes(e.target.name) && e.target.value) {
-      try {
-        e.target.value = money(e.target.value);
-        e.target.select();
-      } catch {}
-    }
+  body.addEventListener("focusout", ({ target }) => {
+    if (target.matches("input[data-amount]") && target.value)
+      target.value = formatAmount(target.value);
   });
   body.onkeydown = (e) => {
     if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
