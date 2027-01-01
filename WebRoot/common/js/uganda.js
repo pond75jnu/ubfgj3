@@ -652,23 +652,21 @@
       if (f && (p.remove || f.size > 10485760 || !f.size))
         throw Error("첨부파일과 삭제 선택을 확인하세요.");
     }
-    if (!mission && (del || BigInt(p.payment) < BigInt(x.payment || 0))) {
+    if (!mission && !del && BigInt(p.payment) < BigInt(x.payment || 0)) {
       p.reason = prompt("변경 사유")?.trim();
       if (!p.reason) return;
     }
-    if (
-      !confirm(
-        (mission
-          ? p.mission_name || x.mission_name
-          : label(selected) +
-            " · " +
-            (p.payment_item || x.payment_item) +
-            " " +
-            won(p.payment || x.payment)) +
-          (del ? " 삭제할까요?" : " 저장할까요?"),
-      )
-    )
-      return;
+    const target = mission
+      ? p.mission_name || x.mission_name
+      : label(selected) +
+        " · " +
+        (kind === "income" ? "수입" : "지출") +
+        " · " +
+        (p.payment_item || x.payment_item) +
+        " " +
+        won(p.payment || x.payment);
+    const question = del ? "정말로 삭제하시겠습니까?" : "저장할까요?";
+    if (!confirm(target + "\n" + question)) return;
     save(kind, mission ? x.seq || 0 : m, data, p, f);
   }
   const removed = new Map();

@@ -4313,7 +4313,7 @@ BEGIN
  select @old=payment from dbo.uganda_payment where seq=@id and mission_seq=@m and cash_type=@t and convert(varchar(18),convert(binary(8),rv),1)=@v;
  IF @old is null THROW 51002,N'거래 변경 충돌',1;
  END
- IF @op='delete' and @id>0 and isnull(trim(@why),'')<>''
+ IF @op='delete' and @id>0
  delete dbo.uganda_payment where seq=@id;
  ELSE IF @op='save'
  BEGIN
