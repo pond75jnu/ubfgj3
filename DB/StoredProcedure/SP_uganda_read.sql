@@ -14,7 +14,7 @@ BEGIN
 END
 IF @kind='items'
 BEGIN
- SELECT i.seq,i.cash_type,i.item_nm,i.item_desc,i.enabled,
+ SELECT i.seq,i.cash_type,i.item_nm,i.item_desc,i.enabled,i.is_registration_fee,
         CONVERT(varchar(18),CONVERT(binary(8),i.rv),1) v,
         (SELECT COUNT(*) FROM dbo.uganda_payment p WHERE p.cash_item_seq=i.seq) usage_count
  FROM dbo.uganda_cash_item i ORDER BY i.seq;
@@ -35,7 +35,7 @@ BEGIN
  IF @m=0 select @m=seq from dbo.uganda_mission where is_active=1;
  IF @m<>0 AND NOT EXISTS(select 1 from dbo.uganda_mission where seq=@m) THROW 51001,N'차수 없음',1;
  select seq,person_name,gender,member_type,student_type,convert(varchar(20),paid_amount) paid_amount,pay_method,memo,reg_state,cancelled_at,convert(varchar(18),convert(binary(8),rv),1) v from dbo.uganda_registration where mission_seq=@m and reg_state<>'D' and @kind in ('registration') order by seq;
- select seq,item_nm,enabled,convert(varchar(18),convert(binary(8),rv),1) v from dbo.uganda_cash_item where cash_type=@type order by item_nm;
+ select seq,item_nm,enabled,convert(varchar(18),convert(binary(8),rv),1) v from dbo.uganda_cash_item where cash_type=@type and is_registration_fee=0 order by item_nm;
  select p.seq,p.cash_type,c.item_nm,p.cash_item_seq,p.payment_item,convert(varchar(20),p.payment) payment,p.payment_dt,p.payment_item_desc,p.filename,convert(varchar(18),convert(binary(8),p.rv),1) v from dbo.uganda_payment p join dbo.uganda_cash_item c on c.seq=p.cash_item_seq where p.mission_seq=@m and p.cash_type=@type order by payment_dt desc,p.seq desc;
  ;with r as (
   select count(case when reg_state='A' then 1 end) registered_count,
@@ -52,10 +52,11 @@ BEGIN
    coalesce(sum(case when cash_type=2 then payment end),0) spent
   from dbo.uganda_payment where mission_seq=@m
  )
- select registered_count,male,graduate,shepherd,leader,convert(varchar(40),transfer) transfer,
+ select fee.seq fee_item_seq,fee.item_nm fee_item_nm,registered_count,male,graduate,shepherd,leader,convert(varchar(40),transfer) transfer,
  convert(varchar(40),paid) paid,convert(varchar(40),retained) retained,
  convert(varchar(40),paid+retained) fees,convert(varchar(40),paid+retained+extra) income,
- convert(varchar(40),spent) spent,convert(varchar(40),paid+retained+extra-spent) balance from r cross join p;
+ convert(varchar(40),spent) spent,convert(varchar(40),paid+retained+extra-spent) balance from r cross join p
+ cross join dbo.uganda_cash_item fee where fee.is_registration_fee=1;
  select p.cash_type,c.item_nm,convert(varchar(40),sum(p.payment)) total
  from dbo.uganda_payment p join dbo.uganda_cash_item c on c.seq=p.cash_item_seq
  where p.mission_seq=@m and @kind='status' group by p.cash_type,c.item_nm order by p.cash_type,c.item_nm;

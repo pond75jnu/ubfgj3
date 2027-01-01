@@ -28,6 +28,11 @@ BEGIN
  COMMIT;
  RETURN;
 END
+IF @kind='items' OR (@t IS NOT NULL AND @op='toggle')
+BEGIN
+ IF EXISTS(SELECT 1 FROM dbo.uganda_cash_item WHERE seq=@id AND is_registration_fee=1)
+    THROW 51003,N'등록비는 자동 집계되는 고정 코드로 수정할 수 없습니다.',1;
+END
 IF @kind='items'
 BEGIN
  DECLARE @codeName nvarchar(4000)=TRIM(JSON_VALUE(@json,'$.item_nm')),
@@ -171,7 +176,7 @@ BEGIN
  delete dbo.uganda_payment where seq=@id;
  ELSE IF @op='save'
  BEGIN
- IF isnull(@content,'')='' or isnull(@money,'')='' or @money like '%[^0-9]%' or len(@money)>18 or not exists(select 1 from dbo.uganda_cash_item c where seq=@item and cash_type=@t and (enabled=1 or exists(select 1 from dbo.uganda_payment where seq=@id and cash_item_seq=@item))) THROW 51003,N'거래 확인',1;
+ IF isnull(@content,'')='' or isnull(@money,'')='' or @money like '%[^0-9]%' or len(@money)>18 or not exists(select 1 from dbo.uganda_cash_item c where seq=@item and cash_type=@t and is_registration_fee=0 and (enabled=1 or exists(select 1 from dbo.uganda_payment where seq=@id and cash_item_seq=@item))) THROW 51003,N'거래 확인',1;
  SET @amt=convert(decimal(18,0),@money);
  IF @amt<@old and isnull(trim(@why),'')='' THROW 51003,N'사유 필요',1;
  IF @id=0

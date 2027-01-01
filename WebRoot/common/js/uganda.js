@@ -383,9 +383,9 @@
           esc(x.item_nm),
           x.seq,
           esc(x.item_desc),
-          x.usage_count,
+          x.is_registration_fee ? "—" : x.usage_count,
           x.enabled ? "사용" : "미사용",
-          btn("edit", "수정", x.seq),
+          x.is_registration_fee ? "고정" : btn("edit", "수정", x.seq),
         ]),
       ) +
       '<div class="site-admin-actions">' +
@@ -402,6 +402,7 @@
     };
   }
   function codeEdit(x) {
+    if (x.is_registration_fee) return;
     editing = x;
     body.innerHTML =
       '<div class="site-entry-form-section" id="ugForm">' +
@@ -465,7 +466,6 @@
       )
     )
       throw Error("같은 구분에 이미 등록된 코드명입니다.");
-    if (!confirm("모든 힐링미션 차수에 이 코드 설정을 적용할까요?")) return;
     if (codeType && codeType !== cash_type) {
       codeType = cash_type;
       history.replaceState(null, "", location.pathname + "?type=" + codeType);
@@ -479,6 +479,18 @@
       item_desc: val(form, "item_desc"),
       enabled,
     });
+  }
+  function feeLabel() {
+    const { fee_item_seq, fee_item_nm } = data.totals;
+    return (
+      '<span data-cash-item-seq="' +
+      esc(fee_item_seq) +
+      '" title="코드값 ' +
+      esc(fee_item_seq) +
+      '">' +
+      esc(fee_item_nm) +
+      "</span>"
+    );
   }
   function list() {
     const mission = kind === "mission",
@@ -530,7 +542,7 @@
     if (income)
       lines.unshift([
         "—",
-        "등록비",
+        feeLabel(),
         '<a href="/uganda/registration?missionId=' + m + '">등록비 전체</a>',
         won(fees),
         "—",
@@ -934,7 +946,7 @@
         const rows = data.groups
           .filter((g) => g.cash_type === type)
           .map((g) => [esc(g.item_nm), won(g.total)]);
-        if (type === 1) rows.unshift(["등록비", won(fees)]);
+        if (type === 1) rows.unshift([feeLabel(), won(fees)]);
         rows.push(["합계", won(type === 1 ? t.income : t.spent)]);
         working.innerHTML += table(
           [type === 1 ? "수입항목" : "지출항목", "금액"],

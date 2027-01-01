@@ -170,6 +170,7 @@
     <None Include="StoredProcedure\SP_userinfo_userid_sel.sql" />
     <None Include="Migration\20270101_uganda_menu.sql" />
     <None Include="Migration\20270101_uganda_items.sql" />
+    <None Include="Migration\20270101_uganda_fee.sql" />
     <None Include="Migration\20270101_uganda_verify.sql" />
     <None Include="Migration\20270101_uganda_rollback.sql" />
     <None Include="Migration\20270101_uganda_schema.sql" />
