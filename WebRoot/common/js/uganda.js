@@ -17,7 +17,6 @@
           "'": "&#39;",
         })[c],
     );
-  const sum = (rows, key) => rows.reduce((a, x) => a + BigInt(x[key] || 0), 0n);
   const won = (v) => BigInt(v).toLocaleString("ko-KR") + "원";
   const label = (x) =>
     "제" +
@@ -159,14 +158,6 @@
       if (k === "items") {
         data = await request(api("items", 0));
         codeList();
-        return true;
-      }
-      if (p.op === "addItem") {
-        data = await request(api(kind, m));
-        list();
-        edit({
-          cash_item_seq: data.items.find((r) => r.item_nm === p.item_nm)?.seq,
-        });
         return true;
       }
       const url = new URL(location.href);
@@ -512,8 +503,7 @@
       btn("new", "신규", "", "site-button-primary") +
       (mission
         ? ""
-        : btn("item", "새 항목 추가") +
-          '<a class="site-button site-button-secondary inline-flex" href="/uganda/items?type=' +
+        : '<a class="site-button site-button-secondary inline-flex" href="/uganda/items?type=' +
           (income ? 1 : 2) +
           '">코드관리</a>') +
       "</div>";
@@ -734,10 +724,13 @@
         pick("g", x.gender, pairs(gender)),
         pick("mt", x.member_type, pairs(member)),
         pick("st", x.student_type, pairs(student)),
-        amount("p", x.paid_amount),
+        amount("p", x.paid_amount).replace(
+          "<input",
+          '<input aria-label="납부금액" aria-required="true" placeholder="1원 이상"',
+        ),
         pick("pm", x.pay_method, pairs(method)),
         input("memo", x.memo, 500),
-        btn("drop", x.seq ? "처리" : "제거"),
+        btn("drop", x.seq ? "등록 취소" : "삭제", "", "site-button-danger"),
       ]
         .map((z) => "<td>" + z + "</td>")
         .join("") +
@@ -747,18 +740,18 @@
   function registration() {
     const c = people.filter((x) => x.reg_state === "C");
     working.innerHTML =
-      summary([
-        ["유효 등록", live.length + "명"],
-        ["유효 납부", won(sum(live, "paid_amount"))],
-        ["취소 후 미반환", won(sum(c, "paid_amount"))],
-        ["등록비 전체", won(fees)],
-      ]) +
+      registrationSummary(live.length, fees) +
       '<div class="site-admin-actions">' +
-      btn("cancelled", cancelled ? "명단으로" : "취소 내역 " + c.length) +
+      (c.length
+        ? btn(
+            "cancelled",
+            cancelled ? "명단으로" : "취소 내역 (" + c.length + ")",
+          )
+        : "") +
       (cancelled
         ? ""
         : btn("append", "행 추가") +
-          btn("batch", "일괄 저장", "", "site-button-primary")) +
+          btn("batch", "저장", "", "site-button-primary")) +
       "</div>";
     if (cancelled) {
       working.innerHTML += table(
@@ -768,15 +761,15 @@
           x.cancelled_at,
           won(x.paid_amount),
           method[x.pay_method] || "—",
-          btn("restore", "복원", x.seq) +
-            btn("refund", "환불", x.seq) +
-            btn("correct", "정정", x.seq),
+          (BigInt(x.paid_amount) > 0
+            ? btn("restore", "복원", x.seq) + btn("refund", "환불", x.seq)
+            : "") + btn("correct", "정정", x.seq),
         ]),
       );
       return;
     }
     working.innerHTML +=
-      '<p class="site-admin-help">비고 외 필수 · 미납은 0원 · 한 사람당 한 가지 납부방법만 입력하세요.</p><b id="preview"></b>' +
+      '<p class="site-admin-help">납부금액은 1원 이상 입력하고 납부방법을 선택하세요.</p>' +
       table(
         [
           "이름",
@@ -786,29 +779,61 @@
           "납부금액",
           "납부방법",
           "비고",
-          "처리",
+          "관리",
         ],
         [],
       );
-    working.querySelector("tbody").innerHTML = live.map(row).join("");
+    const tbody = working.querySelector("tbody");
+    tbody.innerHTML = live.length ? live.map(row).join("") : row();
+  }
+  function registrationSummary(count, total) {
+    return (
+      '<div class="site-regist-summary"><div class="site-regist-summary-content">' +
+      '<div class="site-regist-summary-main"><span class="site-regist-summary-label">총 등록비</span>' +
+      '<strong class="site-regist-summary-amount">' +
+      won(total) +
+      "</strong>" +
+      '<span class="site-regist-summary-count">' +
+      count +
+      "명</span></div></div></div>"
+    );
+  }
+  function positiveAmount(value) {
+    const p = money(value);
+    if (p === "0") throw Error("납부금액은 1원 이상이어야 합니다.");
+    return p;
   }
   function preview() {
     const rows = [...working.querySelectorAll("tbody tr")].filter(
       (r) => !r.dataset.op && val(r, "nm"),
     );
-    let total = sum(
-      people.filter((x) => x.reg_state === "C"),
-      "paid_amount",
-    );
+    let total = BigInt(data.totals.retained ?? 0);
+    let valid = true;
     for (const r of working.querySelectorAll("tr[data-op=C]"))
-      total += BigInt(people.find((x) => x.seq == r.dataset.id).paid_amount);
+      total += BigInt(live.find((x) => x.seq == r.dataset.id).paid_amount);
     for (const r of rows) {
       try {
-        total += BigInt(money(val(r, "p")));
-      } catch {}
+        total += BigInt(positiveAmount(val(r, "p")));
+      } catch {
+        valid = false;
+      }
     }
-    working.querySelector("#preview").textContent =
-      "저장 전 · " + rows.length + "명 · " + won(total);
+    working.querySelector(".site-regist-summary-label").textContent =
+      "총 등록비 (저장 전)";
+    working.querySelector(".site-regist-summary-count").textContent =
+      rows.length + "명";
+    working.querySelector(".site-regist-summary-amount").textContent = valid
+      ? won(total)
+      : "금액 확인";
+  }
+  function registrationAmount(r) {
+    const field = r.querySelector("[name=p]");
+    try {
+      return positiveAmount(field.value.trim());
+    } catch {
+      field.focus();
+      throw Error("납부금액은 1원 이상의 정수로 입력하세요.");
+    }
   }
   function batch() {
     const changes = [],
@@ -831,13 +856,14 @@
       const v = (k) => val(r, k);
       if (!x && !["nm", "g", "mt", "st", "p", "pm", "memo"].some(v)) continue;
       try {
-        const p = money(v("p")),
+        const p = registrationAmount(r),
           nm = required(r, "nm"),
           g = required(r, "g"),
           mt = +required(r, "mt"),
           st = required(r, "st"),
-          pm = p === "0" ? null : +required(r, "pm"),
+          pm = +v("pm"),
           memo = v("memo");
+        if (!pm) throw Error("납부방법을 선택하세요.");
         if (names.has(nm)) dup = true;
         names.add(nm);
         const z = {
@@ -899,7 +925,21 @@
     }
     if (!changes.length) return alert("변경된 행이 없습니다.");
     if (dup && !confirm("같은 이름이 있습니다. 동명이인인가요?")) return;
-    if (confirm(label(selected) + " · " + changes.length + "건 저장할까요?"))
+    const cancellations = changes.filter((x) => x.o === "C").length;
+    if (
+      confirm(
+        label(selected) +
+          " · " +
+          changes.length +
+          "건" +
+          (cancellations
+            ? " (등록 취소 " +
+              cancellations +
+              "건 포함, 납부금액은 환불 전까지 유지됩니다.)"
+            : "") +
+          " 저장할까요?",
+      )
+    )
       save(kind, m, data, { op: "batch", rows: changes });
   }
   function status() {
@@ -914,12 +954,7 @@
       tab +
       '">수입지출현황</button></div>';
     if (!tab) {
-      working.innerHTML += summary([
-        ["전체 등록", n + "명"],
-        ["유효 납부", won(t.paid)],
-        ["취소 후 미반환", won(t.retained)],
-        ["등록비 전체", won(fees)],
-      ]);
+      working.innerHTML += registrationSummary(n, fees);
       for (const [title, labels, counts] of [
         ["학생여부", student, [t.graduate, n - t.graduate]],
         ["성별", gender, [t.male, n - t.male]],
@@ -959,8 +994,6 @@
     if (e.target.id === "ugSelect" || e.target.id === "ugType") return;
     dirty = true;
     if (kind === "registration" && !cancelled) {
-      if (e.target.name === "p" && e.target.value === "0")
-        e.target.closest("tr").querySelector("[name=pm]").value = "";
       preview();
     }
   };
@@ -975,6 +1008,7 @@
     if (["p", "payment"].includes(e.target.name) && e.target.value) {
       try {
         e.target.value = money(e.target.value);
+        e.target.select();
       } catch {}
     }
   });
@@ -996,10 +1030,7 @@
         );
         status();
       }
-      if (
-        ["new", "edit", "close", "cancelled", "item"].includes(a) &&
-        !canLeave()
-      )
+      if (["new", "edit", "close", "cancelled"].includes(a) && !canLeave())
         return;
       if (a === "new" || a === "edit") {
         dirty = false;
@@ -1016,27 +1047,17 @@
         list();
       }
       if (a === "submit" || a === "delete") submit(a === "delete");
-      if (a === "item") {
-        const item_nm = prompt("새 분류명 (50자 이내)")
-          ?.trim()
-          .replace(/\s+/g, " ");
-        if (!item_nm || item_nm.length > 50) return;
-        const similar = data.items
-          .filter((r) => r.item_nm.includes(item_nm.slice(0, 2)))
-          .map((x) => x.item_nm);
-        if (
-          confirm(
-            "기존 유사 항목: " +
-              (similar.join(", ") || "없음") +
-              "\n" +
-              item_nm +
-              " 항목을 추가할까요?",
-          )
-        )
-          save(kind, m, data, { op: "addItem", item_nm });
-      }
       if (a === "append") {
         const tbody = working.querySelector("tbody");
+        const last = tbody.lastElementChild;
+        if (
+          last &&
+          last.dataset.id === "0" &&
+          ![...last.querySelectorAll("input,select")].some((el) => el.value)
+        ) {
+          last.querySelector("input").focus();
+          return;
+        }
         tbody.insertAdjacentHTML("beforeend", row());
         tbody.lastElementChild.querySelector("input").focus();
       }
@@ -1052,26 +1073,13 @@
         if (!x) r.remove();
         else if (r.dataset.op) {
           delete r.dataset.op;
-          b.textContent = "처리";
+          b.textContent = "등록 취소";
           r.querySelectorAll("input,select").forEach(
             (el) => (el.disabled = false),
           );
         } else {
-          const action =
-            x.paid_amount === "0" ? prompt("1 등록 취소 / 2 오입력 삭제") : "1";
-          if (!["1", "2"].includes(action)) return;
-          const del = action === "2";
-          const why = prompt(
-            x.person_name +
-              " · " +
-              (del
-                ? "오입력 삭제"
-                : "등록 취소 · " + won(x.paid_amount) + " 유지") +
-              " 사유",
-          )?.trim();
-          if (!why) return;
-          r.dataset.op = del ? "D" : "C";
-          r.dataset.why = why;
+          r.dataset.op = "C";
+          r.dataset.why = "등록 명단에서 취소";
           b.textContent = "되돌리기";
           r.querySelectorAll("input,select").forEach(
             (el) => (el.disabled = true),
@@ -1087,7 +1095,7 @@
         if (o !== "R") {
           const value = prompt(o === "F" ? "실제 환불액" : "정정 후 잔액");
           if (value === null) return;
-          z.p = money(value);
+          z.p = o === "F" ? positiveAmount(value) : money(value);
           if (o === "E" && z.p !== "0") {
             z.pm = +prompt("1 계좌이체 / 2 현금납부", x.pay_method || 1);
             if (![1, 2].includes(z.pm)) return;

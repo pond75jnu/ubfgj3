@@ -4260,6 +4260,11 @@ BEGIN
  IF @amt>0 and isnull(@pm,0) not in(1,2) THROW 51003,@error,1;
  END
  ELSE BEGIN SET @amt=@old; SET @pm=@method; END
+ IF @next='A' AND @amt<=0
+ BEGIN
+    SET @error=concat(@n,N'행 납부금액은 1원 이상이어야 합니다. 전액 환불은 등록 취소 후 처리하세요.');
+    THROW 51003,@error,1;
+ END
  IF @o in('I','U') and (isnull(@nm,'')='' or isnull(@g,'') not in('M','F') or isnull(@st,'') not in('G','S') or isnull(@mt,0) not between 1 and 3) THROW 51003,@error,1;
  IF @o='I'
  BEGIN

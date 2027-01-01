@@ -1,5 +1,7 @@
 ﻿# 우간다 힐링미션 공개 순서
 
+기존 등록비 코드 설치가 끝난 DB는 20270102_uganda_registration_positive.sql과 최신 SP_uganda_write.sql을 적용한다. 등록 중인 명단은 1원 이상이어야 하며 취소 후 전액 환불한 잔액은 0원이 될 수 있다.
+
 신규 설치 순서로 안내한다. 코드관리까지 설치된 DB는 20270101_uganda_fee.sql과 최신 SP_uganda_read.sql, SP_uganda_write.sql만 순서대로 적용한다. 기존 코드와 사용 여부를 유지한다.
 
 1. 신규 DB는 20270101_uganda_schema.sql, 20270101_uganda_fee.sql, SP_uganda_read.sql, SP_uganda_write.sql을 순서대로 적용한다. 기존 프로젝트 배포 방식으로 WebRoot를 배포한다. 배포 대상에는 App_Code/UgandaApi.cs, App_Code/UserInfo.cs, uganda 폴더, common/js/uganda.js, common/css/uganda.css, Global.asax, master/master_main.master, usercontrol/top_nav.ascx.cs, usercontrol/page_header.ascx.cs가 포함된다.
