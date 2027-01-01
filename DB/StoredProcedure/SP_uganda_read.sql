@@ -5,9 +5,19 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
 BEGIN TRAN;
-IF @kind='access'
+IF @kind IN ('access','accessItems')
 BEGIN
- select menu_path,menu_auth,parent_seq,seq from dbo.menu_master where menu_path like '/uganda%';
+ select menu_path,menu_auth,parent_seq,seq from dbo.menu_master where menu_path like '/uganda%'
+   and (@kind='accessItems' or menu_path<>'/uganda/items.aspx'); -- Six rows for older web clients.
+ COMMIT;
+ RETURN;
+END
+IF @kind='items'
+BEGIN
+ SELECT i.seq,i.cash_type,i.item_nm,i.item_desc,i.enabled,
+        CONVERT(varchar(18),CONVERT(binary(8),i.rv),1) v,
+        (SELECT COUNT(*) FROM dbo.uganda_payment p WHERE p.cash_item_seq=i.seq) usage_count
+ FROM dbo.uganda_cash_item i ORDER BY i.seq;
  COMMIT;
  RETURN;
 END

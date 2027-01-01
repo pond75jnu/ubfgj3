@@ -116,7 +116,7 @@
   }
   async function save(k, id, d, p, file) {
     if (busy) return;
-    const current = active(d);
+    const current = k === "items" ? null : active(d);
     p.active = current?.v || "";
     if (p.reason?.length > 200 || p.rows?.some((r) => r.why?.length > 200))
       return alert("사유는 200자 이하로 입력하세요.");
@@ -156,13 +156,17 @@
       });
       pending = null;
       dirty = false;
-      if (p.op === "addItem" || p.op === "toggle") {
+      if (k === "items") {
+        data = await request(api("items", 0));
+        codeList();
+        return true;
+      }
+      if (p.op === "addItem") {
         data = await request(api(kind, m));
         list();
-        if (p.op === "addItem")
-          edit({
-            cash_item_seq: data.items.find((r) => r.item_nm === p.item_nm)?.seq,
-          });
+        edit({
+          cash_item_seq: data.items.find((r) => r.item_nm === p.item_nm)?.seq,
+        });
         return true;
       }
       const url = new URL(location.href);
@@ -347,6 +351,135 @@
       "</div></div>"
     );
   }
+  const codeTypes = [
+    [1, "수입코드"],
+    [2, "지출코드"],
+  ];
+  let codeType = 0;
+  function codeList() {
+    const items = data.items.filter(
+      (x) => !codeType || x.cash_type === codeType,
+    );
+    body.innerHTML =
+      '<div class="site-admin-filterbar"><select class="ui-select" id="ugType" aria-label="코드구분">' +
+      options([[0, "전체 (코드구분)"], ...codeTypes], codeType) +
+      '</select></div><div class="ug-list-heading"><span>목록 (코드값 순)</span><span>총 ' +
+      items.length +
+      "개</span></div>" +
+      table(
+        [
+          "연번",
+          "코드구분",
+          "코드명",
+          "코드값",
+          "비고",
+          "거래 건수",
+          "사용여부",
+          "관리",
+        ],
+        items.map((x, i) => [
+          i + 1,
+          x.cash_type === 1 ? "수입" : "지출",
+          esc(x.item_nm),
+          x.seq,
+          esc(x.item_desc),
+          x.usage_count,
+          x.enabled ? "사용" : "미사용",
+          btn("edit", "수정", x.seq),
+        ]),
+      ) +
+      '<div class="site-admin-actions">' +
+      btn("new", "신규", "", "site-button-primary") +
+      '</div><p class="site-admin-help">모든 힐링미션 차수에서 공통으로 사용합니다. 등록비는 등록관리에서 자동 집계됩니다. 미사용 코드는 기존 거래에만 남습니다.</p>';
+    body.querySelector("#ugType").onchange = (e) => {
+      codeType = Number(e.target.value);
+      history.replaceState(
+        null,
+        "",
+        location.pathname + (codeType ? "?type=" + codeType : ""),
+      );
+      codeList();
+    };
+  }
+  function codeEdit(x) {
+    editing = x;
+    body.innerHTML =
+      '<div class="site-entry-form-section" id="ugForm">' +
+      '<div class="site-entry-form-title">' +
+      (x.seq ? "수정" : "신규") +
+      '<span class="site-entry-form-subtitle">힐링미션 수입·지출 코드</span></div>' +
+      '<div class="site-entry-form-card border">' +
+      field(
+        "코드구분 *",
+        pick("cash_type", x.cash_type || codeType, codeTypes),
+      ) +
+      (x.seq ? field("코드값", input("seq", x.seq)) : "") +
+      field(
+        "코드명 *",
+        input("item_nm", x.item_nm, 50),
+        x.usage_count ? "거래에 사용된 코드명은 변경할 수 없습니다." : "",
+      ) +
+      field("비고", input("item_desc", x.item_desc ?? "", 200)) +
+      field(
+        "사용여부 *",
+        '<select class="ui-select" name="enabled">' +
+          options(
+            [
+              [1, "사용"],
+              [0, "미사용"],
+            ],
+            x.enabled === false ? 0 : 1,
+          ) +
+          "</select>",
+      ) +
+      '</div><div class="site-admin-actions">' +
+      btn("close", "목록", "", "site-button-list") +
+      btn("submit", "저장", "", "site-button-primary") +
+      "</div></div>";
+    form = body.querySelector("#ugForm");
+    if (x.seq) {
+      form.querySelector("[name=seq]").disabled = true;
+      form.querySelector("[name=cash_type]").disabled = true;
+      form.querySelector("[name=item_nm]").disabled = !!x.usage_count;
+    }
+    form.querySelector("input:enabled,select:enabled").focus();
+  }
+  function codeAction(action, id) {
+    if (action === "close" && canLeave()) {
+      dirty = false;
+      codeList();
+    }
+    if (action === "new") codeEdit({});
+    if (action === "edit")
+      codeEdit(data.items.find((x) => x.seq === Number(id)));
+    if (action !== "submit") return;
+    const cash_type = Number(required(form, "cash_type"));
+    const enabled = Number(required(form, "enabled"));
+    const item_nm = required(form, "item_nm");
+    if (
+      data.items.some(
+        (x) =>
+          x.seq !== editing.seq &&
+          x.cash_type === cash_type &&
+          x.item_nm.replaceAll(" ", "") === item_nm.replaceAll(" ", ""),
+      )
+    )
+      throw Error("같은 구분에 이미 등록된 코드명입니다.");
+    if (!confirm("모든 힐링미션 차수에 이 코드 설정을 적용할까요?")) return;
+    if (codeType && codeType !== cash_type) {
+      codeType = cash_type;
+      history.replaceState(null, "", location.pathname + "?type=" + codeType);
+    }
+    save("items", 0, data, {
+      op: "save",
+      seq: editing.seq,
+      v: editing.v,
+      cash_type,
+      item_nm,
+      item_desc: val(form, "item_desc"),
+      enabled,
+    });
+  }
   function list() {
     const mission = kind === "mission",
       income = kind === "income",
@@ -362,24 +495,16 @@
           won(income ? data.totals.income : data.totals.spent) +
           "</strong>") +
       "</div>";
-    let actions =
+    const actions =
       '<div class="site-admin-actions">' +
       btn("new", "신규", "", "site-button-primary") +
-      (mission ? "" : btn("item", "새 항목 추가")) +
+      (mission
+        ? ""
+        : btn("item", "새 항목 추가") +
+          '<a class="site-button site-button-secondary inline-flex" href="/uganda/items?type=' +
+          (income ? 1 : 2) +
+          '">코드관리</a>') +
       "</div>";
-    if (!mission)
-      actions +=
-        "<details><summary>분류 사용 설정</summary>" +
-        data.items
-          .map((x) =>
-            btn(
-              "toggle",
-              esc(x.item_nm) + (x.enabled ? " · 중지" : " · 재사용"),
-              x.seq,
-            ),
-          )
-          .join(" ") +
-        "</details>";
     const lines = rows.map((x, i) =>
       mission
         ? [
@@ -819,7 +944,7 @@
     }
   }
   body.oninput = (e) => {
-    if (e.target.id === "ugSelect") return;
+    if (e.target.id === "ugSelect" || e.target.id === "ugType") return;
     dirty = true;
     if (kind === "registration" && !cancelled) {
       if (e.target.name === "p" && e.target.value === "0")
@@ -849,6 +974,7 @@
     if (!b || busy) return;
     const { action: a, id } = b.dataset;
     try {
+      if (kind === "items") return codeAction(a, id);
       if (["money", "people"].includes(a)) {
         tab = a === "money";
         history.replaceState(
@@ -859,7 +985,7 @@
         status();
       }
       if (
-        ["new", "edit", "close", "cancelled", "item", "toggle"].includes(a) &&
+        ["new", "edit", "close", "cancelled", "item"].includes(a) &&
         !canLeave()
       )
         return;
@@ -897,12 +1023,6 @@
         )
           save(kind, m, data, { op: "addItem", item_nm });
       }
-      if (a === "toggle" && confirm("모든 차수의 분류 사용 상태를 바꿀까요?"))
-        save(kind, m, data, {
-          op: "toggle",
-          seq: id,
-          v: data.items.find((x) => x.seq == id).v,
-        });
       if (a === "append") {
         const tbody = working.querySelector("tbody");
         tbody.insertAdjacentHTML("beforeend", row());
@@ -970,6 +1090,13 @@
     }
   };
   (async () => {
+    if (kind === "items") {
+      const filter = Number(new URLSearchParams(location.search).get("type"));
+      codeType = [1, 2].includes(filter) ? filter : 0;
+      data = await request(api("items", 0));
+      codeList();
+      return;
+    }
     const raw = new URLSearchParams(location.search).get("missionId");
     if (raw !== null && !/^[1-9]\d*$/.test(raw))
       throw Error("잘못된 차수입니다.");
@@ -983,7 +1110,8 @@
     body.textContent = e.message + " ";
     const link = document.createElement("a");
     link.href = location.pathname;
-    link.textContent = "기본 차수 다시 조회";
+    link.textContent =
+      kind === "items" ? "코드 다시 조회" : "기본 차수 다시 조회";
     body.append(link);
   });
 })();

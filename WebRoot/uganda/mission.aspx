@@ -1,7 +1,7 @@
 ﻿<%@ Page Title="우간다힐링미션관리" Language="C#" MasterPageFile="~/master/master_main.master" Inherits="UgandaPage" %>
 <%@ Register TagPrefix="ubfgj3_uc" TagName="left_menu" Src="~/userControl/left_menu.ascx" %>
 <asp:Content ContentPlaceHolderID="head" runat="server">
-<link rel="stylesheet" href="/common/css/uganda.css?v=2"/>
+<link rel="stylesheet" href="/common/css/uganda.css?v=3"/>
 </asp:Content>
 <asp:Content ContentPlaceHolderID="ContentPlaceHolder1" runat="server">
 <div class="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">

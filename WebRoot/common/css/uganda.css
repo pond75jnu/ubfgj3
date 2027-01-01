@@ -12,6 +12,17 @@
   align-items: center;
   flex-wrap: wrap;
 }
+#ugType {
+  width: min(100%, 220px);
+}
+#uganda .site-admin-actions a.site-button {
+  text-decoration: none;
+}
+#uganda[data-kind="items"] td:nth-child(5) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 220px;
+}
 #ugSelect {
   width: min(100%, 460px);
 }
@@ -36,18 +47,9 @@
   font-variant-numeric: tabular-nums;
 }
 #uganda .ug-file,
-#uganda details,
 #uganda .site-admin-help,
 #uganda .site-admin-actions + .ug-scroll {
   margin-top: 12px;
-}
-#uganda summary {
-  cursor: pointer;
-  padding: 8px 0;
-  font-weight: 600;
-}
-#uganda details button {
-  margin-bottom: 6px;
 }
 #uganda .site-regist-summary-main {
   flex: 1 1 auto;

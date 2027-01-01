@@ -4055,9 +4055,19 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
 BEGIN TRAN;
-IF @kind='access'
+IF @kind IN ('access','accessItems')
 BEGIN
- select menu_path,menu_auth,parent_seq,seq from dbo.menu_master where menu_path like '/uganda%';
+ select menu_path,menu_auth,parent_seq,seq from dbo.menu_master where menu_path like '/uganda%'
+   and (@kind='accessItems' or menu_path<>'/uganda/items.aspx'); -- Six rows for older web clients.
+ COMMIT;
+ RETURN;
+END
+IF @kind='items'
+BEGIN
+ SELECT i.seq,i.cash_type,i.item_nm,i.item_desc,i.enabled,
+        CONVERT(varchar(18),CONVERT(binary(8),i.rv),1) v,
+        (SELECT COUNT(*) FROM dbo.uganda_payment p WHERE p.cash_item_seq=i.seq) usage_count
+ FROM dbo.uganda_cash_item i ORDER BY i.seq;
  COMMIT;
  RETURN;
 END
@@ -4138,6 +4148,36 @@ BEGIN
  COMMIT;
  RETURN;
 END
+IF @kind='items'
+BEGIN
+ DECLARE @codeName nvarchar(4000)=TRIM(JSON_VALUE(@json,'$.item_nm')),
+         @description nvarchar(4000)=TRIM(JSON_VALUE(@json,'$.item_desc')),
+         @enabled int=JSON_VALUE(@json,'$.enabled');
+ SET @t=JSON_VALUE(@json,'$.cash_type');
+ IF @m<>0 OR ISNULL(@op,'')<>'save' OR ISNULL(@t,0) NOT IN (1,2)
+    OR ISNULL(@enabled,-1) NOT IN (0,1) OR @file IS NOT NULL
+    OR LEN(@codeName)>50 OR LEN(@description)>200
+    OR REPLACE(ISNULL(@codeName,''),' ','') IN ('',N'등록비',N'등록비전체',N'수양회비',N'등록비환불')
+    THROW 51003,N'코드구분, 코드명과 사용 여부를 확인해 주세요. 등록비는 자동 집계됩니다.',1;
+ IF @id=0
+ BEGIN
+    INSERT dbo.uganda_cash_item(cash_type,item_nm,item_desc,enabled)
+    VALUES(@t,@codeName,@description,@enabled);
+    SET @id=SCOPE_IDENTITY();
+ END
+ ELSE
+ BEGIN
+    IF NOT EXISTS(SELECT 1 FROM dbo.uganda_cash_item WHERE seq=@id AND cash_type=@t
+                  AND CONVERT(varchar(18),CONVERT(binary(8),rv),1)=@v)
+        THROW 51002,N'코드 변경 충돌',1;
+    IF EXISTS(SELECT 1 FROM dbo.uganda_payment WHERE cash_item_seq=@id)
+       AND EXISTS(SELECT 1 FROM dbo.uganda_cash_item WHERE seq=@id AND CONVERT(varbinary(100),item_nm)<>CONVERT(varbinary(100),@codeName))
+        THROW 51003,N'거래에 사용된 코드명은 변경할 수 없습니다.',1;
+    UPDATE dbo.uganda_cash_item SET item_nm=@codeName,item_desc=@description,enabled=@enabled WHERE seq=@id;
+ END
+END
+ELSE
+BEGIN
 select @a=seq,@av=convert(varchar(18),convert(binary(8),rv),1) from dbo.uganda_mission where is_active=1;
 IF isnull(json_value(@json,'$.active'),'!')<>@av THROW 51002,N'활성 차수 변경',1;
 IF @m<>0 and not exists(select 1 from dbo.uganda_mission where seq=@m) THROW 51001,N'차수 없음',1;
@@ -4265,8 +4305,9 @@ BEGIN
  END
 END
 ELSE THROW 51003,N'작업 오류',1;
+END
 IF @kind<>'registration' and @op<>'switch'
-insert dbo.uganda_change_log(request_id,actor,mission_seq,entity,entity_seq,action,old_amount,new_amount,reason) values(@request,@actor,@m,@kind,@id,@op,@old,@amt,@why);
+insert dbo.uganda_change_log(request_id,actor,mission_seq,entity,entity_seq,action,old_amount,new_amount,reason) values(@request,@actor,NULLIF(@m,0),@kind,@id,@op,@old,@amt,@why);
 insert dbo.uganda_write_request(request_id,actor,payload_hash,result_seq) values(@request,@actor,@hash,@result);
 COMMIT;
 select @result result_seq;

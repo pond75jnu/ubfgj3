@@ -38,7 +38,7 @@
             <script src="/common/js/custom.js?v=tailwind-26"></script>
 
             <% if (Page is UgandaPage) { %>
-                <script src="/common/js/uganda.js?v=4"></script>
+                <script src="/common/js/uganda.js?v=5"></script>
             <% } %>
         </main>
 

@@ -12,21 +12,23 @@ public class UgandaPage : System.Web.UI.Page
     protected override void OnInit(EventArgs e)
     {
         if (!User.Identity.IsAuthenticated) { System.Web.Security.FormsAuthentication.RedirectToLoginPage(); return; }
-        if (!UgandaApi.Allowed()) throw new HttpException(403, "접근 권한이 없습니다.");
+        if (!UgandaApi.Allowed(this is UgandaItemsPage)) throw new HttpException(403, "접근 권한이 없습니다.");
         ViewStateUserKey = Session.SessionID;
         base.OnInit(e);
     }
 }
 
+public class UgandaItemsPage : UgandaPage { }
+
 public class UgandaApi : IHttpHandler, IRequiresSessionState
 {
     public bool IsReusable { get { return false; } }
-    public static bool Allowed()
+    public static bool Allowed(bool items = false)
     {
         try {
             if (!UserInfo.IsAdminOrManager(UserInfo.UserRole)) return false;
-            DataTable rows = EfStoredProcedure.ExecuteDataSet("dbo.SP_uganda_read",new SqlParameter("@kind","access")).Tables[0];
-            if(rows.Rows.Count != 6) return false;
+            DataTable rows = EfStoredProcedure.ExecuteDataSet("dbo.SP_uganda_read",new SqlParameter("@kind",items ? "accessItems" : "access")).Tables[0];
+            if(rows.Rows.Count != (items ? 7 : 6)) return false;
             Dictionary<string,DataRow> paths = new Dictionary<string,DataRow>();
             foreach(DataRow r in rows.Rows) {
                 if(r["menu_auth"].ToString().Trim()!="manager") return false;
@@ -34,7 +36,8 @@ public class UgandaApi : IHttpHandler, IRequiresSessionState
             }
             foreach(string k in new[]{"registration","income","expenses","status"})
                 if(!paths["/uganda/"+k+".aspx"]["parent_seq"].Equals(paths["/uganda-home"]["seq"])) return false;
-            return paths["/uganda/mission.aspx"]["parent_seq"].ToString()=="4";
+            return paths["/uganda/mission.aspx"]["parent_seq"].ToString()=="4"
+                && (!items || paths["/uganda/items.aspx"]["parent_seq"].ToString()=="4");
         } catch { return false; }
     }
 
@@ -99,14 +102,18 @@ public class UgandaApi : IHttpHandler, IRequiresSessionState
         response.ContentType="application/json";
         response.TrySkipIisCustomErrors=true;
         var js=new JavaScriptSerializer { MaxJsonLength=8388608 };
-        if(!Allowed()){ response.StatusCode=403; response.Write("{}"); return; }
+        string k=q.QueryString["kind"];
+        if(!Allowed(k=="items")){ response.StatusCode=403; response.Write("{}"); return; }
         try {
-            string k=q.QueryString["kind"];
-            if(Array.IndexOf(new[]{"registration","mission","income","expenses","status","switch"},k)<0) throw new FormatException();
+            if(Array.IndexOf(new[]{"registration","mission","income","expenses","status","switch","items"},k)<0) throw new FormatException();
             int m=int.Parse(q.QueryString["m"]??"0"), id=int.Parse(q.QueryString["id"]??"0");
-            if(m<0 || id<0) throw new FormatException();
+            if(m<0 || id<0 || (k=="items" && (m!=0 || id!=0))) throw new FormatException();
             if(q.HttpMethod=="GET") {
                 DataSet d=EfStoredProcedure.ExecuteDataSet("dbo.SP_uganda_read",new SqlParameter("@kind",k),new SqlParameter("@m",m),new SqlParameter("@id",id));
+                if(k=="items") {
+                    response.Write(js.Serialize(new {items=Rows(d.Tables[0]), token=Token(ctx,k,0,true)}));
+                    return;
+                }
                 if(id>0) {
                     if(d.Tables[0].Rows.Count==0 || d.Tables[0].Rows[0].IsNull("attachment")) {response.StatusCode=404;return;}
                     var r=d.Tables[0].Rows[0];
